@@ -1,40 +1,39 @@
-// ── Auth endpoints ────────────────────────────────────────
+// ── Synchronized with Spring Boot Backend & SRS v2.0 ─────
 export const AUTH_ENDPOINTS = {
-  GOOGLE_LOGIN:  '/auth/google',
-  REFRESH_TOKEN: '/auth/refresh',
-  LOGOUT:        '/auth/logout',
-  ME:            '/auth/me',
+  GOOGLE_LOGIN: '/auth/google',
+  ME:           '/auth/me',
 } as const;
 
-// ── Post endpoints ────────────────────────────────────────
 export const POST_ENDPOINTS = {
-  LIST:    '/posts',
-  CREATE:  '/posts',
-  DETAIL:  (id: string) => `/posts/${id}`,
-  UPDATE:  (id: string) => `/posts/${id}`,
-  DELETE:  (id: string) => `/posts/${id}`,
-  IMAGES:  (id: string) => `/posts/${id}/images`,
+  LIST:   '/posts',
+  CREATE: '/posts',
+  DETAIL: (id: number | string) => `/posts/${id}`,
+  UPDATE: (id: number | string) => `/posts/${id}`,
+  DELETE: (id: number | string) => `/posts/${id}`,
+  STATUS: (id: number | string) => `/posts/${id}/status`,
+  CLAIMS: (id: number | string) => `/posts/${id}/claims`,
 } as const;
 
-// ── Claim endpoints ───────────────────────────────────────
+export const IMAGE_ENDPOINTS = {
+  UPLOAD: '/images/upload',
+} as const;
+
+export const CATALOG_ENDPOINTS = {
+  CATEGORIES: '/categories',
+  LOCATIONS:  '/locations',
+} as const;
+
 export const CLAIM_ENDPOINTS = {
-  CREATE:  '/claims',
   MY_LIST: '/claims/me',
-  DETAIL:  (id: string) => `/claims/${id}`,
+  PROCESS: (claimId: number | string) => `/claims/${claimId}`,
 } as const;
 
-// ── Admin endpoints ───────────────────────────────────────
 export const ADMIN_ENDPOINTS = {
-  DASHBOARD:    '/admin/dashboard',
-  POSTS:        '/admin/posts',
-  POST_DETAIL:  (id: string) => `/admin/posts/${id}`,
-  CLAIMS:       '/admin/claims',
-  CLAIM_DETAIL: (id: string) => `/admin/claims/${id}`,
-  USERS:        '/admin/users',
-  USER_DETAIL:  (id: string) => `/admin/users/${id}`,
-} as const;
-
-// ── Upload endpoints ──────────────────────────────────────
-export const UPLOAD_ENDPOINTS = {
-  IMAGE: '/upload/image',
+  PENDING_POSTS: '/admin/posts/pending',
+  MODERATION:    (postId: number | string) => `/admin/posts/${postId}/moderation`,
+  STATISTICS:    '/admin/statistics',
+  CATEGORIES:    '/admin/categories',
+  LOCATIONS:     '/admin/locations',
+  USERS:         '/admin/users',
+  USER_STATUS:   (userId: number | string) => `/admin/users/${userId}/status`,
 } as const;

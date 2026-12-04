@@ -6,6 +6,8 @@ server:
 spring:
   application:
     name: capstone-backend
+  config:
+    import: optional:file:.env[.properties]
 
   servlet:
     multipart:
@@ -14,10 +16,13 @@ spring:
       max-request-size: 20MB
 
   datasource:
-    url: jdbc:mysql://103.47.225.125:3306/uth_find_db?serverTimezone=UTC&characterEncoding=UTF-8
+    url: jdbc:mysql://103.47.225.125:3306/uth_find_db?serverTimezone=UTC&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&connectTimeout=25000&socketTimeout=30000
     username: UTH_Find_db
     password: ${DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      connection-timeout: 30000
+      maximum-pool-size: 10
 
   jpa:
     hibernate:
@@ -45,6 +50,8 @@ app:
     client-id: ${GOOGLE_CLIENT_ID:}
   security:
     allowed-email-domains: ${ALLOWED_EMAIL_DOMAINS:ut.edu.vn,uth.edu.vn}
+  post:
+    auto-approve: ${POST_AUTO_APPROVE:false}
   storage:
     # Chọn 'cloudinary' hoặc 'local' (tự động fallback sang 'local' nếu chưa điền key Cloudinary)
     provider: ${STORAGE_PROVIDER:cloudinary}

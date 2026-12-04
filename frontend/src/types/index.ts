@@ -1,13 +1,20 @@
-// ── Auth types ───────────────────────────────────────────
-export type UserRole = 'USER' | 'ADMIN';
+// ── Role & Status Enums ─────────────────────────────────────
+export type Role = 'STUDENT' | 'STAFF' | 'ADMIN' | 'SECURITY' | 'SAC';
+export type UserStatus = 'ACTIVE' | 'LOCKED';
 
+// ── Auth & User Types ─────────────────────────────────────
 export interface User {
-  id: string;
+  userId: number;
+  id?: string | number; // alias
   email: string;
-  name: string;
+  fullName: string;
+  name?: string; // alias
+  studentId?: string;
+  phoneNumber?: string;
+  role: Role;
+  status: UserStatus;
   avatarUrl?: string;
-  role: UserRole;
-  createdAt: string;
+  createdAt?: string;
 }
 
 export interface AuthState {
@@ -17,91 +24,221 @@ export interface AuthState {
   isLoading: boolean;
 }
 
-// ── Post types ───────────────────────────────────────────
+export interface AuthResponse {
+  accessToken: string;
+  tokenType: string;
+  expiresIn: number;
+  user: User;
+}
+
+// ── Catalog Types ─────────────────────────────────────────
+export interface Category {
+  categoryId: number;
+  categoryName: string;
+  icon?: string;
+}
+
+export interface Location {
+  locationId: number;
+  buildingName: string;
+  floor?: string;
+  roomZone: string;
+}
+
+// ── Post Types ────────────────────────────────────────────
 export type PostType = 'LOST' | 'FOUND';
-export type PostStatus = 'ACTIVE' | 'RESOLVED' | 'CLOSED';
+export type PostStatus = 'PENDING' | 'APPROVED' | 'CLAIMED' | 'RESOLVED' | 'EXPIRED' | 'REJECTED';
+
+export interface CategoryInfo {
+  categoryId: number;
+  categoryName: string;
+  icon?: string;
+}
+
+export interface LocationInfo {
+  locationId: number;
+  buildingName: string;
+  floor?: string;
+  roomZone: string;
+}
+
+export interface AuthorPublicInfo {
+  userId: number;
+  fullName: string;
+  name?: string; // alias
+  email: string;
+  studentId?: string;
+  role: Role;
+  avatarUrl?: string;
+}
+
+export interface ImageInfo {
+  imageId: number;
+  imageUrl: string;
+}
 
 export interface Post {
-  id: string;
-  type: PostType;
+  postId: number;
+  id: string | number; // alias
   title: string;
+  itemType: PostType;
+  type?: PostType; // alias
   description: string;
-  category: string;
-  location: string;
-  date: string;
-  imageUrls: string[];
+  incidentDate: string;
+  date?: string; // alias
   status: PostStatus;
-  authorId: string;
-  author: Pick<User, 'id' | 'name' | 'avatarUrl'>;
   createdAt: string;
-  updatedAt: string;
+  relevanceScore?: number;
+  category?: CategoryInfo | string;
+  location?: LocationInfo | string;
+  author?: AuthorPublicInfo | { id: string | number; name: string; email?: string; avatarUrl?: string };
+  authorId?: string | number;
+  images?: ImageInfo[];
+  imageUrls?: string[];
 }
 
 export interface CreatePostDto {
-  type: PostType;
   title: string;
+  itemType: PostType;
+  type?: PostType; // alias
+  categoryId: number;
+  category?: string; // alias
+  locationId: number;
+  location?: string; // alias
+  incidentDate: string;
+  date?: string; // alias
   description: string;
-  category: string;
-  location: string;
-  date: string;
+  imageUrls?: string[];
+}
+
+export interface UpdatePostDto {
+  title: string;
+  itemType: PostType;
+  categoryId: number;
+  locationId: number;
+  incidentDate: string;
+  description: string;
+  imageUrls?: string[];
 }
 
 export interface PostFilters {
-  type?: PostType;
-  category?: string;
-  location?: string;
+  q?: string;
   keyword?: string;
+  type?: PostType;
+  itemType?: PostType;
+  status?: string;
+  categoryId?: number;
+  category?: string;
+  locationId?: number;
+  location?: string;
+  buildingName?: string;
   dateFrom?: string;
+  fromDate?: string;
   dateTo?: string;
-  status?: PostStatus;
+  toDate?: string;
+  sortBy?: 'NEWEST' | 'OLDEST' | 'RELEVANCE' | string;
   page?: number;
+  size?: number;
   limit?: number;
 }
 
-// ── Claim types ──────────────────────────────────────────
-export type ClaimStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+// ── Image Upload Types ─────────────────────────────────────
+export interface ImageUploadResponse {
+  originalFileName: string;
+  imageUrl: string;
+  storageProvider: string;
+  originalSizeBytes: number;
+  compressedSizeBytes: number;
+  compressionRatio: string;
+}
+
+// ── Claim Types ───────────────────────────────────────────
+export type ClaimStatus = 'SUBMITTED' | 'ACCEPTED' | 'REJECTED' | 'PENDING';
 
 export interface Claim {
-  id: string;
-  postId: string;
+  claimId: number;
+  id?: string | number;
+  postId: number;
+  postTitle?: string;
+  postItemType?: PostType;
   post?: Pick<Post, 'id' | 'title' | 'type'>;
-  claimantId: string;
-  claimant?: Pick<User, 'id' | 'name' | 'avatarUrl'>;
-  message: string;
-  contactInfo: string;
+  claimant?: User;
+  claimantId?: string | number;
+  proofDescription?: string;
+  description?: string; // alias
+  proofAttachmentUrl?: string;
+  proofImages?: string[]; // alias
+  moderatorNote?: string;
   status: ClaimStatus;
+  processedAt?: string;
   createdAt: string;
-  updatedAt: string;
+  contactPhone?: string;
+  contactEmail?: string;
 }
 
 export interface CreateClaimDto {
-  postId: string;
-  message: string;
-  contactInfo: string;
+  proofDescription: string;
+  proofAttachmentUrl?: string;
 }
 
-// ── API types ────────────────────────────────────────────
+export interface ProcessClaimDto {
+  status: ClaimStatus;
+}
+
+// ── User Profile Types ─────────────────────────────────────
+export interface UpdateProfileDto {
+  fullName: string;
+  phoneNumber?: string;
+  studentId?: string;
+}
+
+// ── Admin Types ───────────────────────────────────────────
+export interface AdminDashboardResponse {
+  totalPosts: number;
+  returnedItems: number;
+  totalUsers: number;
+  pendingPosts: number;
+}
+
+export interface ModerationDto {
+  status: 'APPROVED' | 'REJECTED';
+  reason?: string;
+}
+
+export interface UpdateUserStatusDto {
+  status: UserStatus;
+}
+
+// ── Standard API Response ─────────────────────────────────
 export interface ApiResponse<T> {
-  data: T;
+  code: number;
   message?: string;
-  success: boolean;
+  result: T;
+  timestamp?: string;
 }
 
-export interface PaginatedResponse<T> {
-  data: T[];
-  total: number;
+export interface PageResponse<T> {
+  items: T[];
   page: number;
-  limit: number;
+  size: number;
+  totalElements: number;
+  totalItems?: number; // alias
   totalPages: number;
+  currentPage?: number; // alias
+  hasNext: boolean;
+  hasPrevious: boolean;
+  sortBy?: string;
+  queryTimeMs?: number;
 }
 
 export interface ApiError {
   message: string;
   status: number;
+  code?: number;
   errors?: Record<string, string[]>;
 }
 
-// ── UI types ─────────────────────────────────────────────
+// ── UI Types ──────────────────────────────────────────────
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
 export interface Toast {

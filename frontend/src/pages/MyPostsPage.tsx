@@ -1,101 +1,162 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { POST_CATEGORIES, CAMPUS_LOCATIONS, ROUTES } from '@constants/index';
-import {
-  getMyPosts,
-  updatePostStatus,
-  updatePost,
-  deletePost,
-} from '@services/postService';
-import type { Post, PostType } from '@types/index';
+import { postService } from '@services/postService';
+import { useAuth } from '@hooks/useAuth';
+import type { Post, PostType, Category, Location } from '@types';
+import LoadingSpinner from '@components/ui/LoadingSpinner/LoadingSpinner';
 import styles from './MyPostsPage.module.css';
 
 type FilterTab = 'ALL' | 'LOST' | 'FOUND' | 'RESOLVED';
 
 export default function MyPostsPage() {
+  const { user } = useAuth();
+  const currentUserId = user?.userId ?? user?.id;
+
   const [posts, setPosts] = useState<Post[]>([]);
+  const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<FilterTab>('ALL');
+
+  const [backendCategories, setBackendCategories] = useState<Category[]>([]);
+  const [backendLocations, setBackendLocations] = useState<Location[]>([]);
 
   // Modals state
   const [editingPost, setEditingPost] = useState<Post | null>(null);
   const [deletingPost, setDeletingPost] = useState<Post | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-
-  // Load user posts
-  const loadPosts = () => {
-    const list = getMyPosts();
-    setPosts(list);
-  };
-
-  useEffect(() => {
-    loadPosts();
-  }, []);
+  const [actionLoading, setActionLoading] = useState(false);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3000);
+    setTimeout(() => setToastMsg(null), 3500);
   };
 
+  useEffect(() => {
+    postService.getCategories().then(setBackendCategories).catch(() => {});
+    postService.getLocations().then(setBackendLocations).catch(() => {});
+  }, []);
+
+  // Load user posts
+  const loadPosts = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await postService.getPosts({ size: 100, status: 'ALL' });
+      const userPosts = (res.items || []).filter(p => {
+        if (!currentUserId) return false;
+        const isMatchId = String(p.authorId) === String(currentUserId) ||
+          String((p.author as any)?.userId) === String(currentUserId) ||
+          String((p.author as any)?.id) === String(currentUserId);
+        const authorEmail = (p.author as any)?.email;
+        const isMatchEmail = user?.email && authorEmail && authorEmail === user.email;
+        return isMatchId || isMatchEmail;
+      });
+      setPosts(userPosts);
+    } catch (err: unknown) {
+      const error = err as { message?: string };
+      showToast(error.message || 'Không thể tải bài đăng của bạn.');
+    } finally {
+      setLoading(false);
+    }
+  }, [currentUserId, user]);
+
+  useEffect(() => {
+    loadPosts();
+  }, [loadPosts]);
+
   // Toggle resolved status
-  const handleToggleResolved = (post: Post) => {
-    const newStatus = post.status === 'RESOLVED' ? 'ACTIVE' : 'RESOLVED';
-    const updated = updatePostStatus(post.id, newStatus);
-    if (updated) {
-      loadPosts();
+  const handleToggleResolved = async (post: Post) => {
+    setActionLoading(true);
+    try {
+      const isResolved = post.status === 'RESOLVED' || post.status === 'CLAIMED';
+      const newStatus = isResolved ? 'APPROVED' : 'RESOLVED';
+      await postService.updatePostStatus(post.id, newStatus as any);
+      await loadPosts();
       showToast(
         newStatus === 'RESOLVED'
           ? '🎉 Đã đánh dấu bài viết: ĐÃ NHẬN LẠI!'
           : '🔄 Đã mở lại trạng thái tìm kiếm cho bài viết.'
       );
+    } catch (err: unknown) {
+      const error = err as { message?: string };
+      showToast(error.message || 'Cập nhật trạng thái thất bại.');
+    } finally {
+      setActionLoading(false);
     }
   };
 
   // Confirm delete
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deletingPost) return;
-    const success = deletePost(deletingPost.id);
-    if (success) {
-      loadPosts();
+    setActionLoading(true);
+    try {
+      await postService.deletePost(deletingPost.id);
+      await loadPosts();
       showToast('🗑️ Đã xóa bài đăng thành công.');
       setDeletingPost(null);
+    } catch (err: unknown) {
+      const error = err as { message?: string };
+      showToast(error.message || 'Xóa bài đăng thất bại.');
+    } finally {
+      setActionLoading(false);
     }
   };
 
   // Save edit form
-  const handleSaveEdit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSaveEdit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!editingPost) return;
 
     const formData = new FormData(e.currentTarget);
-    const updated = updatePost(editingPost.id, {
-      title: formData.get('title') as string,
-      type: formData.get('type') as PostType,
-      category: formData.get('category') as string,
-      location: formData.get('location') as string,
-      date: formData.get('date') as string,
-      description: formData.get('description') as string,
-    });
+    const categoryVal = formData.get('category') as string;
+    const locationVal = formData.get('location') as string;
 
-    if (updated) {
-      loadPosts();
+    let categoryId = backendCategories.find(c =>
+      c.categoryName.toLowerCase().includes(categoryVal.toLowerCase()) ||
+      String(c.categoryId) === categoryVal
+    )?.categoryId || 1;
+
+    let locationId = backendLocations.find(l =>
+      l.buildingName.toLowerCase().includes(locationVal.toLowerCase()) ||
+      l.roomZone.toLowerCase().includes(locationVal.toLowerCase()) ||
+      String(l.locationId) === locationVal
+    )?.locationId || 1;
+
+    setActionLoading(true);
+    try {
+      await postService.updatePost(editingPost.id, {
+        title: (formData.get('title') as string).trim(),
+        itemType: formData.get('type') as PostType,
+        categoryId,
+        locationId,
+        incidentDate: formData.get('date') as string,
+        description: (formData.get('description') as string).trim(),
+        imageUrls: editingPost.imageUrls || [],
+      });
+      await loadPosts();
       showToast('✅ Đã cập nhật bài đăng thành công!');
       setEditingPost(null);
+    } catch (err: unknown) {
+      const error = err as { message?: string };
+      showToast(error.message || 'Cập nhật bài đăng thất bại.');
+    } finally {
+      setActionLoading(false);
     }
   };
 
   // Filtered posts
   const filteredPosts = posts.filter(post => {
+    const isResolved = post.status === 'RESOLVED' || post.status === 'CLAIMED';
     if (activeTab === 'ALL') return true;
-    if (activeTab === 'RESOLVED') return post.status === 'RESOLVED';
-    if (activeTab === 'LOST') return post.type === 'LOST' && post.status !== 'RESOLVED';
-    if (activeTab === 'FOUND') return post.type === 'FOUND' && post.status !== 'RESOLVED';
+    if (activeTab === 'RESOLVED') return isResolved;
+    if (activeTab === 'LOST') return post.type === 'LOST' && !isResolved;
+    if (activeTab === 'FOUND') return post.type === 'FOUND' && !isResolved;
     return true;
   });
 
   const countAll = posts.length;
-  const countLost = posts.filter(p => p.type === 'LOST' && p.status !== 'RESOLVED').length;
-  const countFound = posts.filter(p => p.type === 'FOUND' && p.status !== 'RESOLVED').length;
-  const countResolved = posts.filter(p => p.status === 'RESOLVED').length;
+  const countLost = posts.filter(p => p.type === 'LOST' && p.status !== 'RESOLVED' && p.status !== 'CLAIMED').length;
+  const countFound = posts.filter(p => p.type === 'FOUND' && p.status !== 'RESOLVED' && p.status !== 'CLAIMED').length;
+  const countResolved = posts.filter(p => p.status === 'RESOLVED' || p.status === 'CLAIMED').length;
 
   return (
     <div className={styles.page}>
@@ -151,117 +212,111 @@ export default function MyPostsPage() {
         </button>
       </div>
 
-      {/* ── Posts List ──────────────────────────────────────── */}
-      {filteredPosts.length === 0 ? (
-        <div className={styles.emptyState}>
-          <div className={styles.emptyIcon}>📭</div>
-          <div className={styles.emptyTitle}>Chưa có bài đăng nào trong mục này</div>
+      {/* ── Posts Content ───────────────────────────────────── */}
+      {loading ? (
+        <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-16)' }}>
+          <LoadingSpinner />
+        </div>
+      ) : filteredPosts.length === 0 ? (
+        <div className={styles.emptyCard}>
+          <div className={styles.emptyIcon}>📝</div>
+          <h2 className={styles.emptyTitle}>Chưa có bài đăng nào</h2>
           <p className={styles.emptyDesc}>
-            Bạn chưa đăng tin nào hoặc các tin đã được di chuyển sang mục khác.
+            {activeTab === 'ALL'
+              ? 'Bạn chưa đăng tải bài viết nào trên hệ thống Lost & Found UTH.'
+              : 'Không có bài đăng nào phù hợp với bộ lọc hiện tại.'}
           </p>
-          <Link to={ROUTES.POST_NEW} className={styles.btnNewPost}>
-            <span>✏️ Đăng bài ngay</span>
+          <Link to={ROUTES.POST_NEW} className={styles.btnNewPostEmpty}>
+            🚀 Đăng tin ngay
           </Link>
         </div>
       ) : (
         <div className={styles.postsList}>
           {filteredPosts.map(post => {
             const isLost = post.type === 'LOST';
-            const isResolved = post.status === 'RESOLVED';
-            const categoryLabel = POST_CATEGORIES.find(c => c.value === post.category)?.label || post.category;
-            const locationLabel = CAMPUS_LOCATIONS.find(l => l.value === post.location)?.label || post.location;
+            const isResolved = post.status === 'RESOLVED' || post.status === 'CLAIMED';
+            const hasImages = post.imageUrls && post.imageUrls.length > 0;
+
+            const categoryLabel = typeof post.category === 'object' && post.category !== null
+              ? (post.category as any).categoryName
+              : (POST_CATEGORIES.find(c => c.value === post.category)?.label || post.category);
+
+            const locationLabel = typeof post.location === 'object' && post.location !== null
+              ? `${(post.location as any).roomZone || ''} ${(post.location as any).buildingName || ''}`.trim()
+              : (CAMPUS_LOCATIONS.find(l => l.value === post.location)?.label || post.location);
 
             return (
-              <div key={post.id} className={styles.postCard} id={`my-post-card-${post.id}`}>
-                {/* Thumbnail */}
-                <div className={styles.postThumb}>
-                  {post.imageUrls && post.imageUrls.length > 0 ? (
+              <div key={post.id} className={styles.postCard} id={`my-post-${post.id}`}>
+                <div className={styles.postCardLeft}>
+                  {hasImages ? (
                     <img
-                      src={post.imageUrls[0]}
+                      src={post.imageUrls![0]}
                       alt={post.title}
-                      className={styles.thumbImg}
+                      className={styles.postImg}
                     />
                   ) : (
-                    <div className={styles.thumbPlaceholder}>📦</div>
+                    <div className={styles.postImgPlaceholder}>
+                      <span>{isLost ? '🔍' : '🎁'}</span>
+                    </div>
                   )}
-                </div>
 
-                {/* Content */}
-                <div className={styles.postBody}>
-                  <div className={styles.postMetaRow}>
-                    <span className={isLost ? styles.typeBadgeLost : styles.typeBadgeFound}>
-                      {isLost ? '🚨 Mất đồ' : '🎁 Nhặt được'}
-                    </span>
+                  <div className={styles.postInfo}>
+                    <div className={styles.postMetaRow}>
+                      <span className={isLost ? styles.badgeLost : styles.badgeFound}>
+                        {isLost ? '🚨 Mất đồ' : '🎁 Nhặt được'}
+                      </span>
 
-                    {isResolved ? (
-                      <span className={styles.statusResolvedBadge}>🔵 Đã nhận lại</span>
-                    ) : (
-                      <span className={styles.statusActiveBadge}>🟢 Đang hoạt động</span>
-                    )}
+                      {isResolved ? (
+                        <span className={styles.badgeResolved}>🔵 Đã nhận lại</span>
+                      ) : (
+                        <span className={styles.badgeActive}>🟢 Đang tìm kiếm</span>
+                      )}
 
-                    <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                      📁 {categoryLabel}
-                    </span>
-                  </div>
+                      <span className={styles.postCategory}>📁 {categoryLabel}</span>
+                    </div>
 
-                  <h3 className={styles.postTitle}>
-                    <Link to={`/posts/${post.id}`} style={{ color: 'inherit' }}>
+                    <Link to={`/posts/${post.id}`} className={styles.postTitle}>
                       {post.title}
                     </Link>
-                  </h3>
 
-                  <div className={styles.postDetailsSub}>
-                    <span>📍 {locationLabel}</span>
-                    <span>📅 {post.date}</span>
-                    {post.imageUrls && post.imageUrls.length > 0 && (
-                      <span>📸 {post.imageUrls.length} ảnh</span>
-                    )}
+                    <div className={styles.postFooterMeta}>
+                      <span>📍 {locationLabel}</span>
+                      <span>•</span>
+                      <span>📅 {post.date}</span>
+                    </div>
                   </div>
                 </div>
 
-                {/* Card Actions */}
-                <div className={styles.cardActions}>
-                  {/* Nút đánh dấu đã nhận lại */}
+                <div className={styles.postActions}>
                   <button
                     type="button"
-                    className={isResolved ? styles.btnActionUndoResolve : styles.btnActionResolve}
+                    className={isResolved ? styles.btnReopen : styles.btnResolved}
                     onClick={() => handleToggleResolved(post)}
-                    id={`btn-resolve-${post.id}`}
-                    title={isResolved ? 'Chuyển về trạng thái đang tìm' : 'Đánh dấu đã tìm thấy/nhận lại đồ'}
+                    disabled={actionLoading}
+                    title={isResolved ? 'Mở lại tin tìm kiếm' : 'Đánh dấu đã tìm thấy / nhận lại'}
                   >
-                    {isResolved ? '🔄 Mở lại tin' : '✅ Đã nhận lại'}
+                    {isResolved ? '🔄 Mở lại' : '✓ Đã nhận lại'}
                   </button>
 
-                  <div className={styles.btnRow}>
-                    {/* Nút chỉnh sửa */}
-                    <button
-                      type="button"
-                      className={styles.btnActionEdit}
-                      onClick={() => setEditingPost(post)}
-                      id={`btn-edit-${post.id}`}
-                    >
-                      ✏️ Sửa
-                    </button>
-
-                    {/* Nút xóa */}
-                    <button
-                      type="button"
-                      className={styles.btnActionDelete}
-                      onClick={() => setDeletingPost(post)}
-                      id={`btn-delete-${post.id}`}
-                    >
-                      🗑️ Xóa
-                    </button>
-                  </div>
-
-                  {/* Nút xem chi tiết */}
-                  <Link
-                    to={`/posts/${post.id}`}
-                    className={styles.btnActionView}
-                    style={{ width: '100%' }}
+                  <button
+                    type="button"
+                    className={styles.btnEdit}
+                    onClick={() => setEditingPost(post)}
+                    disabled={actionLoading}
+                    title="Chỉnh sửa bài viết"
                   >
-                    Xem chi tiết →
-                  </Link>
+                    ✏️ Sửa
+                  </button>
+
+                  <button
+                    type="button"
+                    className={styles.btnDelete}
+                    onClick={() => setDeletingPost(post)}
+                    disabled={actionLoading}
+                    title="Xóa bài viết"
+                  >
+                    🗑️ Xóa
+                  </button>
                 </div>
               </div>
             );
@@ -269,7 +324,7 @@ export default function MyPostsPage() {
         </div>
       )}
 
-      {/* ── MODAL CHỈNH SỬA BÀI VIẾT ───────────────────────── */}
+      {/* ── MODAL CHỈNH SỬA BÀI ĐĂNG ───────────────────────── */}
       {editingPost && (
         <div
           className={styles.modalOverlay}
@@ -279,10 +334,7 @@ export default function MyPostsPage() {
         >
           <div className={styles.modalCard} onClick={e => e.stopPropagation()}>
             <div className={styles.modalHeader}>
-              <h2 className={styles.modalTitle}>
-                <span>✏️</span>
-                <span>Chỉnh sửa bài đăng</span>
-              </h2>
+              <h2 className={styles.modalTitle}>Chỉnh sửa bài đăng</h2>
               <button
                 type="button"
                 className={styles.modalCloseBtn}
@@ -293,21 +345,15 @@ export default function MyPostsPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveEdit}>
-              {/* Loại bài đăng */}
+            <form onSubmit={handleSaveEdit} className={styles.editForm}>
               <div className={styles.formGroup}>
-                <label className={styles.label}>Loại bài đăng</label>
-                <select
-                  name="type"
-                  className={styles.select}
-                  defaultValue={editingPost.type}
-                >
-                  <option value="LOST">🚨 Mất đồ (Tôi bị mất đồ)</option>
-                  <option value="FOUND">🎁 Nhặt được (Tôi nhặt được đồ)</option>
+                <label className={styles.label}>Loại bài đăng *</label>
+                <select name="type" className={styles.select} defaultValue={editingPost.type}>
+                  <option value="LOST">🚨 Mất đồ</option>
+                  <option value="FOUND">🎁 Nhặt được</option>
                 </select>
               </div>
 
-              {/* Tên đồ vật */}
               <div className={styles.formGroup}>
                 <label className={styles.label}>Tên đồ vật *</label>
                 <input
@@ -319,13 +365,16 @@ export default function MyPostsPage() {
                 />
               </div>
 
-              {/* Danh mục */}
               <div className={styles.formGroup}>
-                <label className={styles.label}>Danh mục *</label>
+                <label className={styles.label}>Danh mục đồ vật *</label>
                 <select
                   name="category"
                   className={styles.select}
-                  defaultValue={editingPost.category}
+                  defaultValue={
+                    typeof editingPost.category === 'object' && editingPost.category !== null
+                      ? (editingPost.category as any).categoryName
+                      : editingPost.category
+                  }
                   required
                 >
                   {POST_CATEGORIES.map(c => (
@@ -336,13 +385,16 @@ export default function MyPostsPage() {
                 </select>
               </div>
 
-              {/* Địa điểm tại UTH */}
               <div className={styles.formGroup}>
-                <label className={styles.label}>Vị trí tại UTH *</label>
+                <label className={styles.label}>Vị trí tại trường *</label>
                 <select
                   name="location"
                   className={styles.select}
-                  defaultValue={editingPost.location}
+                  defaultValue={
+                    typeof editingPost.location === 'object' && editingPost.location !== null
+                      ? `${(editingPost.location as any).roomZone || ''} ${(editingPost.location as any).buildingName || ''}`.trim()
+                      : editingPost.location
+                  }
                   required
                 >
                   {CAMPUS_LOCATIONS.map(l => (
@@ -353,7 +405,6 @@ export default function MyPostsPage() {
                 </select>
               </div>
 
-              {/* Ngày */}
               <div className={styles.formGroup}>
                 <label className={styles.label}>Ngày xảy ra *</label>
                 <input
@@ -365,7 +416,6 @@ export default function MyPostsPage() {
                 />
               </div>
 
-              {/* Mô tả chi tiết */}
               <div className={styles.formGroup}>
                 <label className={styles.label}>Mô tả chi tiết</label>
                 <textarea
@@ -376,7 +426,6 @@ export default function MyPostsPage() {
                 />
               </div>
 
-              {/* Lưu ý bảo mật */}
               <div style={{ fontSize: '11px', color: '#b45309', background: '#fef3c7', padding: '8px 12px', borderRadius: '6px' }}>
                 🛡️ <strong>Lưu ý bảo mật:</strong> Không cập nhật các thông tin nhạy cảm như số CCCD, mã thẻ ngân hàng vào nội dung mô tả.
               </div>
@@ -386,11 +435,12 @@ export default function MyPostsPage() {
                   type="button"
                   className={styles.btnCancel}
                   onClick={() => setEditingPost(null)}
+                  disabled={actionLoading}
                 >
                   Hủy
                 </button>
-                <button type="submit" className={styles.btnSave}>
-                  💾 Lưu thay đổi
+                <button type="submit" className={styles.btnSave} disabled={actionLoading}>
+                  {actionLoading ? 'Đang lưu…' : '💾 Lưu thay đổi'}
                 </button>
               </div>
             </form>
@@ -424,6 +474,7 @@ export default function MyPostsPage() {
                 type="button"
                 className={styles.btnCancel}
                 onClick={() => setDeletingPost(null)}
+                disabled={actionLoading}
               >
                 Hủy bỏ
               </button>
@@ -431,9 +482,10 @@ export default function MyPostsPage() {
                 type="button"
                 className={styles.btnConfirmDelete}
                 onClick={handleConfirmDelete}
+                disabled={actionLoading}
                 id="btn-confirm-delete"
               >
-                🗑️ Xóa vĩnh viễn
+                {actionLoading ? 'Đang xóa…' : '🗑️ Xóa vĩnh viễn'}
               </button>
             </div>
           </div>

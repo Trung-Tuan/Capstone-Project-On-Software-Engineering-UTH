@@ -1,13 +1,13 @@
 import { Outlet, Navigate } from 'react-router-dom';
 import { ROUTES } from '@constants/index';
+import { useAuth } from '@hooks/useAuth';
 import styles from './AuthLayout.module.css';
 
-// TODO: replace with useAuth() in Phase 2
-const isAuthenticated = false;
-
 export default function AuthLayout() {
+  const { isAuthenticated, isLoading } = useAuth();
+
   // Redirect to home if already logged in
-  if (isAuthenticated) {
+  if (!isLoading && isAuthenticated) {
     return <Navigate to={ROUTES.HOME} replace />;
   }
 

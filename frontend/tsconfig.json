@@ -24,6 +24,7 @@
       "@services/*": ["src/services/*"],
       "@hooks/*": ["src/hooks/*"],
       "@contexts/*": ["src/contexts/*"],
+      "@types": ["src/types"],
       "@types/*": ["src/types/*"],
       "@utils/*": ["src/utils/*"],
       "@constants/*": ["src/constants/*"],
@@ -31,6 +32,5 @@
       "@layouts/*": ["src/layouts/*"]
     }
   },
-  "include": ["src", "tests"],
-  "references": [{ "path": "./tsconfig.node.json" }]
+  "include": ["src", "tests"]
 }

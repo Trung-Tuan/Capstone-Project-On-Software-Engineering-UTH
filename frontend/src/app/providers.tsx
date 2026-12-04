@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { AuthProvider } from '@contexts/AuthContext';
 
 interface ProvidersProps {
   children: ReactNode;
@@ -6,13 +7,12 @@ interface ProvidersProps {
 
 /**
  * Global providers wrapper.
- * Add AuthProvider (Phase 2), ToastProvider, QueryClientProvider, etc. here.
+ * Provides AuthContext and application global state.
  */
 export default function Providers({ children }: ProvidersProps) {
   return (
-    <>
-      {/* AuthProvider added in Phase 2 */}
+    <AuthProvider>
       {children}
-    </>
+    </AuthProvider>
   );
 }

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { POST_CATEGORIES, CAMPUS_LOCATIONS } from '@constants/index';
-import type { PostFilters, PostType, PostStatus } from '@types/index';
+import type { PostFilters, PostType, PostStatus } from '@types';
 import styles from './FilterSidebar.module.css';
 
 // ── Props ─────────────────────────────────────────────────

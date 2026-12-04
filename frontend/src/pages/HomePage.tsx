@@ -1,70 +1,10 @@
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ROUTES } from '@constants/index';
+import { postService } from '@services/postService';
+import type { Post } from '@types';
+import LoadingSpinner from '@components/ui/LoadingSpinner/LoadingSpinner';
 import styles from './HomePage.module.css';
-
-// ── Mock recent posts (replace with API in Phase 5) ──────
-const MOCK_POSTS = [
-  {
-    id: '1',
-    type: 'LOST' as const,
-    title: 'Mất ví tiền màu đen',
-    description: 'Ví da màu đen, bên trong có CMND, thẻ sinh viên và tiền mặt. Mất tại khu vực căng tin trường.',
-    location: 'Căng tin',
-    date: '2024-01-15',
-    category: 'wallet',
-    emoji: '👛',
-  },
-  {
-    id: '2',
-    type: 'FOUND' as const,
-    title: 'Tìm thấy laptop Dell',
-    description: 'Laptop Dell màu bạc, tìm thấy tại thư viện tầng 3. Đang bảo quản tại phòng bảo vệ.',
-    location: 'Thư viện',
-    date: '2024-01-14',
-    category: 'electronics',
-    emoji: '💻',
-  },
-  {
-    id: '3',
-    type: 'LOST' as const,
-    title: 'Mất chìa khóa xe máy',
-    description: 'Chìa khóa xe Honda Wave màu đỏ, có móc khóa hình gấu. Mất ở khu bãi xe A.',
-    location: 'Bãi xe',
-    date: '2024-01-13',
-    category: 'keys',
-    emoji: '🔑',
-  },
-  {
-    id: '4',
-    type: 'FOUND' as const,
-    title: 'Tìm thấy balo học sinh',
-    description: 'Balo màu xanh navy, nhãn hiệu JanSport. Tìm thấy tại phòng học B205.',
-    location: 'Tòa nhà B',
-    date: '2024-01-12',
-    category: 'bags',
-    emoji: '🎒',
-  },
-  {
-    id: '5',
-    type: 'LOST' as const,
-    title: 'Mất tai nghe Sony',
-    description: 'Tai nghe không dây Sony WH-1000XM4 màu đen. Mất tại khu vực sân thể thao.',
-    location: 'Sân thể thao',
-    date: '2024-01-11',
-    category: 'electronics',
-    emoji: '🎧',
-  },
-  {
-    id: '6',
-    type: 'FOUND' as const,
-    title: 'Tìm thấy thẻ sinh viên',
-    description: 'Thẻ sinh viên khoa CNTT. Đang giữ tại văn phòng hành chính.',
-    location: 'Văn phòng hành chính',
-    date: '2024-01-10',
-    category: 'documents',
-    emoji: '🪪',
-  },
-];
 
 const FEATURES = [
   { icon: '🔍', title: 'Tìm kiếm nhanh', desc: 'Tìm đồ vật theo tên, danh mục, địa điểm và thời gian một cách nhanh chóng.' },
@@ -74,12 +14,39 @@ const FEATURES = [
 ];
 
 function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString('vi-VN', {
-    day: '2-digit', month: '2-digit', year: 'numeric',
-  });
+  if (!dateStr) return '';
+  try {
+    return new Date(dateStr).toLocaleDateString('vi-VN', {
+      day: '2-digit', month: '2-digit', year: 'numeric',
+    });
+  } catch {
+    return dateStr;
+  }
 }
 
 export default function HomePage() {
+  const [recentPosts, setRecentPosts] = useState<Post[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [totalPostsCount, setTotalPostsCount] = useState<number>(0);
+
+  useEffect(() => {
+    let mounted = true;
+    postService.getPosts({ size: 6, sortBy: 'NEWEST' })
+      .then(res => {
+        if (mounted) {
+          setRecentPosts(res.items || []);
+          setTotalPostsCount(res.totalElements ?? res.totalItems ?? 0);
+        }
+      })
+      .catch(() => {
+        // Fallback gracefully on network error
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+    return () => { mounted = false; };
+  }, []);
+
   return (
     <div>
       {/* ── Hero ── */}
@@ -117,9 +84,9 @@ export default function HomePage() {
       <div className={styles.statsBar} aria-label="Thống kê hệ thống">
         <div className={styles.statsInner}>
           {[
-            { number: '1,240+', label: 'Bài đăng' },
-            { number: '890+',   label: 'Đồ vật tìm lại' },
-            { number: '3,500+', label: 'Người dùng' },
+            { number: totalPostsCount > 0 ? `${totalPostsCount}+` : '100+', label: 'Bài đăng' },
+            { number: '85%+', label: 'Đồ vật tìm lại' },
+            { number: '3,000+', label: 'Sinh viên & Giảng viên UTH' },
           ].map(stat => (
             <div key={stat.label} className={styles.statItem}>
               <span className={styles.statNumber}>{stat.number}</span>
@@ -141,39 +108,63 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className={styles.postsGrid}>
-            {MOCK_POSTS.map(post => (
-              <Link
-                key={post.id}
-                to={`/posts/${post.id}`}
-                className={styles.postCard}
-                id={`home-post-card-${post.id}`}
-              >
-                <div className={styles.postCardImagePlaceholder} aria-hidden="true">
-                  {post.emoji}
-                </div>
-                <div className={styles.postCardBody}>
-                  <div className={styles.postCardMeta}>
-                    <span
-                      className={`badge ${post.type === 'LOST' ? 'badge-lost' : 'badge-found'}`}
-                    >
-                      {post.type === 'LOST' ? '🚨 Mất đồ' : '🎁 Nhặt được'}
-                    </span>
-                  </div>
-                  <h3 className={styles.postCardTitle}>{post.title}</h3>
-                  <p className={styles.postCardDesc}>{post.description}</p>
-                  <div className={styles.postCardFooter}>
-                    <span className={styles.postCardLocation}>
-                      📍 {post.location}
-                    </span>
-                    <span className={styles.postCardDate}>
-                      🕐 {formatDate(post.date)}
-                    </span>
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
+          {loading ? (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-8)' }}>
+              <LoadingSpinner />
+            </div>
+          ) : recentPosts.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: 'var(--space-8)', color: 'var(--text-secondary)' }}>
+              Chưa có bài đăng nào trên hệ thống.
+            </div>
+          ) : (
+            <div className={styles.postsGrid}>
+              {recentPosts.map(post => {
+                const isLost = post.type === 'LOST';
+                const hasImg = post.imageUrls && post.imageUrls.length > 0;
+                return (
+                  <Link
+                    key={post.id}
+                    to={`/posts/${post.id}`}
+                    className={styles.postCard}
+                    id={`home-post-card-${post.id}`}
+                  >
+                    <div className={styles.postCardImagePlaceholder} aria-hidden="true">
+                      {hasImg ? (
+                        <img
+                          src={post.imageUrls![0]}
+                          alt={post.title}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                      ) : (
+                        <span>{isLost ? '🔍' : '🎁'}</span>
+                      )}
+                    </div>
+                    <div className={styles.postCardBody}>
+                      <div className={styles.postCardMeta}>
+                        <span
+                          className={`badge ${isLost ? 'badge-lost' : 'badge-found'}`}
+                        >
+                          {isLost ? '🚨 Mất đồ' : '🎁 Nhặt được'}
+                        </span>
+                      </div>
+                      <h3 className={styles.postCardTitle}>{post.title}</h3>
+                      <p className={styles.postCardDesc}>{post.description}</p>
+                      <div className={styles.postCardFooter}>
+                        <span className={styles.postCardLocation}>
+                          📍 {typeof post.location === 'object' && post.location !== null
+                              ? `${(post.location as any).roomZone || ''} ${(post.location as any).buildingName || ''}`
+                              : (post.location || 'Khuôn viên UTH')}
+                        </span>
+                        <span className={styles.postCardDate}>
+                          🕐 {formatDate(post.date || post.incidentDate)}
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 
@@ -193,27 +184,6 @@ export default function HomePage() {
                 <p className={styles.featureDesc}>{f.desc}</p>
               </div>
             ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── CTA ── */}
-      <section className={styles.ctaSection} aria-labelledby="cta-title">
-        <div className={styles.ctaSectionGlow} aria-hidden="true" />
-        <div className={`${styles.ctaSectionContent} container`}>
-          <h2 id="cta-title" className={styles.ctaSectionTitle}>
-            Bạn vừa mất đồ?
-          </h2>
-          <p className={styles.ctaSectionDesc}>
-            Đăng bài ngay để cộng đồng UTH giúp bạn tìm lại!
-          </p>
-          <div className={styles.heroCtas}>
-            <Link to={ROUTES.LOGIN} className={styles.ctaPrimary} id="cta-post-btn">
-              <span aria-hidden="true">✏️</span> Đăng bài ngay
-            </Link>
-            <Link to={ROUTES.POSTS} className={styles.ctaSecondary} id="cta-browse-btn">
-              <span aria-hidden="true">🔍</span> Tìm kiếm
-            </Link>
           </div>
         </div>
       </section>

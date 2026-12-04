@@ -1,16 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { ROUTES } from '@constants/index';
+import { useAuth } from '@hooks/useAuth';
 import styles from './Header.module.css';
-
-// ── Temporary auth stub (replace with useAuth hook in Phase 2) ──
-interface MockUser {
-  name: string;
-  email: string;
-  avatarUrl?: string;
-  role: 'USER' | 'ADMIN';
-}
-const MOCK_USER: MockUser | null = null; // set to null = not logged in
 
 // ── Nav items ─────────────────────────────────────────────
 const NAV_ITEMS = [
@@ -20,6 +12,7 @@ const NAV_ITEMS = [
 ] as const;
 
 export default function Header() {
+  const { user, isAdmin, logout } = useAuth();
   const [scrolled,    setScrolled]   = useState(false);
   const [mobileOpen,  setMobileOpen] = useState(false);
   const [dropdownOpen, setDropdown]  = useState(false);
@@ -54,14 +47,14 @@ export default function Header() {
 
   const handleLogout = () => {
     setDropdown(false);
-    // TODO: call authService.logout() in Phase 2
+    logout();
     navigate(ROUTES.LOGIN);
   };
 
-  const user = MOCK_USER;
-  const initials = user?.name
-    ? user.name.split(' ').map(w => w[0]).slice(-2).join('').toUpperCase()
-    : '';
+  const displayName = user?.fullName || user?.name || '';
+  const initials = displayName
+    ? displayName.split(' ').map(w => w[0]).slice(-2).join('').toUpperCase()
+    : 'U';
 
   return (
     <>
@@ -112,13 +105,13 @@ export default function Header() {
                     onClick={() => setDropdown(v => !v)}
                     aria-expanded={dropdownOpen}
                     aria-haspopup="menu"
-                    aria-label={`Tài khoản của ${user.name}`}
+                    aria-label={`Tài khoản của ${displayName}`}
                     id="header-user-menu-btn"
                   >
                     {user.avatarUrl ? (
                       <img
                         src={user.avatarUrl}
-                        alt={user.name}
+                        alt={displayName}
                         className={styles.avatarImg}
                       />
                     ) : (
@@ -135,10 +128,10 @@ export default function Header() {
                       aria-labelledby="header-user-menu-btn"
                     >
                       <div className={styles.dropdownHeader}>
-                        <div className={styles.dropdownName}>{user.name}</div>
+                        <div className={styles.dropdownName}>{displayName}</div>
                         <div className={styles.dropdownEmail}>{user.email}</div>
-                        <span className={`${styles.dropdownRole} ${user.role === 'ADMIN' ? styles.admin : ''}`}>
-                          {user.role === 'ADMIN' ? '⚡ Admin' : '👤 Người dùng'}
+                        <span className={`${styles.dropdownRole} ${isAdmin ? styles.admin : ''}`}>
+                          {isAdmin ? '⚡ Quản trị' : '👤 Người dùng'}
                         </span>
                       </div>
 
@@ -171,7 +164,7 @@ export default function Header() {
                           <span aria-hidden="true">📬</span> Yêu cầu của tôi
                         </Link>
 
-                        {user.role === 'ADMIN' && (
+                        {isAdmin && (
                           <>
                             <div className={styles.dropdownDivider} />
                             <Link
@@ -265,7 +258,7 @@ export default function Header() {
             >
               <span aria-hidden="true">👤</span> Hồ sơ cá nhân
             </NavLink>
-            {user.role === 'ADMIN' && (
+            {isAdmin && (
               <NavLink
                 to={ROUTES.ADMIN}
                 className={styles.mobileNavLink}

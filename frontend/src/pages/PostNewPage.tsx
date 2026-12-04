@@ -2,13 +2,15 @@ import {
   useState,
   useRef,
   useCallback,
+  useEffect,
   useId,
   type ChangeEvent,
   type FormEvent,
 } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { POST_CATEGORIES, CAMPUS_LOCATIONS, UPLOAD_CONSTRAINTS, ROUTES } from '@constants/index';
-import type { PostType } from '@types/index';
+import { postService } from '@services/postService';
+import type { PostType, Category, Location } from '@types';
 import styles from './PostNewPage.module.css';
 
 // ── Category emoji map ────────────────────────────────────
@@ -124,6 +126,20 @@ export default function PostNewPage() {
   const [hasConfirmedPrivacy, setHasConfirmedPrivacy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [backendCategories, setBackendCategories] = useState<Category[]>([]);
+  const [backendLocations, setBackendLocations] = useState<Location[]>([]);
+
+  useEffect(() => {
+    postService.getCategories().then(setBackendCategories).catch(() => {});
+    postService.getLocations().then(setBackendLocations).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      images.forEach(img => URL.revokeObjectURL(img.url));
+    };
+  }, [images]);
 
   // Cảnh báo xuất hiện khi chọn Giấy tờ, Ví HOẶC khi tải ảnh lên
   const showPrivacyWarning = SENSITIVE_CATEGORIES.has(form.category) || images.length > 0;
@@ -226,10 +242,53 @@ export default function PostNewPage() {
     }
 
     setSubmitting(true);
-    // Giả lập gửi bài đăng (Phase 4 kết nối API)
-    await new Promise(resolve => setTimeout(resolve, 800));
-    setSubmitting(false);
-    setSubmitted(true);
+    setSubmitError(null);
+    try {
+      let uploadedUrls: string[] = [];
+      if (images.length > 0) {
+        const filesToUpload = images.map(img => img.file);
+        const uploadResult = await postService.uploadImages(filesToUpload);
+        uploadedUrls = uploadResult.map(r => r.imageUrl);
+      }
+
+      let categoryId = backendCategories.find(c =>
+        c.categoryName.toLowerCase().includes(form.category.toLowerCase()) ||
+        String(c.categoryId) === form.category
+      )?.categoryId;
+      if (!categoryId && backendCategories.length > 0) {
+        categoryId = backendCategories[0].categoryId;
+      }
+      if (!categoryId) categoryId = 1;
+
+      let locationId = backendLocations.find(l =>
+        l.buildingName.toLowerCase().includes(form.location.toLowerCase()) ||
+        l.roomZone.toLowerCase().includes(form.location.toLowerCase()) ||
+        String(l.locationId) === form.location
+      )?.locationId;
+      if (!locationId && backendLocations.length > 0) {
+        locationId = backendLocations[0].locationId;
+      }
+      if (!locationId) locationId = 1;
+
+      await postService.createPost({
+        title: form.title.trim(),
+        itemType: form.type,
+        categoryId,
+        locationId,
+        incidentDate: form.date,
+        description: form.description.trim() || form.title.trim(),
+        imageUrls: uploadedUrls,
+      });
+
+      setSubmitted(true);
+    } catch (err: unknown) {
+      const error = err as { response?: { data?: { message?: string } }; message?: string };
+      const msg = error.response?.data?.message || error.message || 'Đăng bài thất bại. Vui lòng thử lại sau!';
+      setSubmitError(msg);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   // Màn hình thành công
@@ -300,6 +359,23 @@ export default function PostNewPage() {
       </div>
 
       <form className={styles.formBody} onSubmit={handleSubmit} noValidate>
+        {submitError && (
+          <div style={{
+            background: 'var(--color-danger-light, #fee2e2)',
+            color: 'var(--color-danger, #ef4444)',
+            border: '1px solid rgba(239, 68, 68, 0.3)',
+            borderRadius: 'var(--radius-md)',
+            padding: 'var(--space-3) var(--space-4)',
+            fontSize: 'var(--font-size-sm)',
+            marginBottom: 'var(--space-4)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 'var(--space-2)'
+          }}>
+            <span>⚠️</span>
+            <span>{submitError}</span>
+          </div>
+        )}
         {/* ── BƯỚC 1: Chọn loại tin ──────────────────────── */}
         <div className={styles.section}>
           <div className={styles.sectionTitle}>

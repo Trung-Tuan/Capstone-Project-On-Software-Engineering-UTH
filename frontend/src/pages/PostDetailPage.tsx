@@ -1,33 +1,57 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { POST_CATEGORIES, CAMPUS_LOCATIONS, ROUTES } from '@constants/index';
-import { getPostById, updatePostStatus, CURRENT_USER_ID } from '@services/postService';
-import type { Post } from '@types/index';
+import { postService } from '@services/postService';
+import { useAuth } from '@hooks/useAuth';
+import type { Post } from '@types';
+import LoadingSpinner from '@components/ui/LoadingSpinner/LoadingSpinner';
 import styles from './PostDetailPage.module.css';
 
 export default function PostDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [post, setPost] = useState<Post | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeSlide, setActiveSlide] = useState(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
 
-  useEffect(() => {
-    if (id) {
-      const found = getPostById(id);
-      if (found) {
-        setPost(found);
-      }
+  const loadPost = useCallback(async () => {
+    if (!id) return;
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const data = await postService.getPostById(id);
+      setPost(data);
+    } catch (err: unknown) {
+      const error = err as { message?: string };
+      setErrorMsg(error.message || 'Không tìm thấy bài đăng hoặc bài đăng đã bị gỡ.');
+    } finally {
+      setLoading(false);
     }
   }, [id]);
 
-  if (!post) {
+  useEffect(() => {
+    loadPost();
+  }, [loadPost]);
+
+  if (loading) {
+    return (
+      <div className="container" style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-16) 0' }}>
+        <LoadingSpinner />
+      </div>
+    );
+  }
+
+  if (errorMsg || !post) {
     return (
       <div className="container" style={{ padding: 'var(--space-16) 0', textAlign: 'center' }}>
         <h2 style={{ fontSize: 'var(--font-size-2xl)', marginBottom: 'var(--space-3)' }}>
-          Không tìm thấy bài đăng
+          {errorMsg || 'Không tìm thấy bài đăng'}
         </h2>
         <p style={{ color: 'var(--text-secondary)', marginBottom: 'var(--space-6)' }}>
           Bài đăng này có thể đã bị xóa hoặc đường dẫn không chính xác.
@@ -41,12 +65,25 @@ export default function PostDetailPage() {
 
   const images = post.imageUrls || [];
   const hasImages = images.length > 0;
-  const isAuthor = post.authorId === CURRENT_USER_ID;
-  const isResolved = post.status === 'RESOLVED';
+
+  const currentUserId = user?.userId ?? user?.id;
+  const isAuthor = Boolean(
+    currentUserId && (
+      String(currentUserId) === String(post.authorId) ||
+      String(currentUserId) === String((post.author as any)?.userId || (post.author as any)?.id)
+    )
+  );
+
+  const isResolved = post.status === 'RESOLVED' || post.status === 'CLAIMED';
   const isLost = post.type === 'LOST';
 
-  const categoryLabel = POST_CATEGORIES.find(c => c.value === post.category)?.label || post.category;
-  const locationLabel = CAMPUS_LOCATIONS.find(l => l.value === post.location)?.label || post.location;
+  const categoryLabel = typeof post.category === 'object' && post.category !== null
+    ? (post.category as any).categoryName
+    : (POST_CATEGORIES.find(c => c.value === post.category)?.label || post.category);
+
+  const locationLabel = typeof post.location === 'object' && post.location !== null
+    ? `${(post.location as any).roomZone || ''} ${(post.location as any).buildingName || ''}`.trim()
+    : (CAMPUS_LOCATIONS.find(l => l.value === post.location)?.label || post.location);
 
   const nextSlide = () => {
     setActiveSlide(prev => (prev + 1) % images.length);
@@ -62,15 +99,23 @@ export default function PostDetailPage() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleToggleResolved = () => {
-    const newStatus = isResolved ? 'ACTIVE' : 'RESOLVED';
-    const updated = updatePostStatus(post.id, newStatus);
-    if (updated) {
+  const handleToggleResolved = async () => {
+    if (updatingStatus) return;
+    setUpdatingStatus(true);
+    try {
+      const newStatus = isResolved ? 'APPROVED' : 'RESOLVED';
+      const updated = await postService.updatePostStatus(post.id, newStatus as any);
       setPost(updated);
+    } catch (err: unknown) {
+      const error = err as { message?: string };
+      alert(error.message || 'Cập nhật trạng thái bài đăng thất bại.');
+    } finally {
+      setUpdatingStatus(false);
     }
   };
 
-  const formatDate = (dateStr: string) => {
+  const formatDate = (dateStr?: string) => {
+    if (!dateStr) return '';
     try {
       const d = new Date(dateStr);
       return d.toLocaleDateString('vi-VN', {
@@ -148,7 +193,6 @@ export default function PostDetailPage() {
                   className={styles.mainSlideImg}
                 />
 
-                {/* Badge đếm số ảnh */}
                 <div className={styles.counterBadge}>
                   📸 {activeSlide + 1} / {images.length}
                 </div>
@@ -157,7 +201,6 @@ export default function PostDetailPage() {
                   <span>🔍</span> Phóng to
                 </div>
 
-                {/* Nút chuyển ảnh Trước / Sau */}
                 {images.length > 1 && (
                   <>
                     <button
@@ -183,7 +226,6 @@ export default function PostDetailPage() {
                       ›
                     </button>
 
-                    {/* Dấu chấm chỉ số */}
                     <div className={styles.dotsRow}>
                       {images.map((_, idx) => (
                         <button
@@ -209,7 +251,6 @@ export default function PostDetailPage() {
             )}
           </div>
 
-          {/* Dải thumbnail xem nhanh */}
           {images.length > 1 && (
             <div className={styles.thumbnailsStrip}>
               {images.map((img, idx) => (
@@ -229,7 +270,6 @@ export default function PostDetailPage() {
         {/* ── Cột phải: THÔNG TIN CHI TIẾT ──────────────────── */}
         <div className={styles.infoColumn}>
           <div className={styles.titleCard}>
-            {/* Hàng nhãn */}
             <div className={styles.badgesRow}>
               <span className={isLost ? styles.typeBadgeLost : styles.typeBadgeFound}>
                 {isLost ? '🚨 Mất đồ' : '🎁 Nhặt được'}
@@ -246,7 +286,6 @@ export default function PostDetailPage() {
 
             <h1 className={styles.postTitle}>{post.title}</h1>
 
-            {/* Vị trí & Thời gian */}
             <div className={styles.metaBox}>
               <div className={styles.metaItem}>
                 <span className={styles.metaItemIcon}>📍</span>
@@ -260,7 +299,7 @@ export default function PostDetailPage() {
                 <span className={styles.metaItemIcon}>📅</span>
                 <div>
                   <div className={styles.metaItemLabel}>Thời gian xảy ra</div>
-                  <div className={styles.metaItemValue}>{formatDate(post.date)}</div>
+                  <div className={styles.metaItemValue}>{formatDate(post.date || post.incidentDate)}</div>
                 </div>
               </div>
 
@@ -279,17 +318,17 @@ export default function PostDetailPage() {
                 {post.author?.avatarUrl ? (
                   <img
                     src={post.author.avatarUrl}
-                    alt={post.author.name}
+                    alt={(post.author as any)?.fullName || (post.author as any)?.name || 'Tác giả'}
                     className={styles.authorAvatar}
                   />
                 ) : (
                   <div className={styles.authorAvatarFallback}>
-                    {post.author?.name ? post.author.name.charAt(0).toUpperCase() : 'U'}
+                    {((post.author as any)?.fullName || (post.author as any)?.name || 'U').charAt(0).toUpperCase()}
                   </div>
                 )}
                 <div>
-                  <div className={styles.authorName}>{post.author?.name || 'Người dùng UTH'}</div>
-                  <div className={styles.authorRole}>Sinh viên UTH</div>
+                  <div className={styles.authorName}>{(post.author as any)?.fullName || (post.author as any)?.name || 'Người dùng UTH'}</div>
+                  <div className={styles.authorRole}>Thành viên UTH</div>
                 </div>
               </div>
               <span className={styles.authorTag}>
@@ -297,7 +336,7 @@ export default function PostDetailPage() {
               </span>
             </div>
 
-            {/* Hàng nút hành động */}
+            {/* Nút hành động */}
             <div className={styles.actionsBar}>
               {isAuthor ? (
                 <div className={styles.authorActionGroup}>
@@ -305,9 +344,14 @@ export default function PostDetailPage() {
                     type="button"
                     className={isResolved ? styles.btnReopen : styles.btnMarkResolved}
                     onClick={handleToggleResolved}
+                    disabled={updatingStatus}
                     id="btn-detail-toggle-resolved"
                   >
-                    {isResolved ? '🔄 Mở lại tin' : '✅ Đánh dấu ĐÃ NHẬN LẠI'}
+                    {updatingStatus
+                      ? 'Đang cập nhật…'
+                      : isResolved
+                      ? '🔄 Mở lại tin'
+                      : '✅ Đánh dấu ĐÃ NHẬN LẠI'}
                   </button>
                 </div>
               ) : (
@@ -335,7 +379,6 @@ export default function PostDetailPage() {
           {post.description}
         </div>
 
-        {/* Khuyến cáo an toàn thông tin cá nhân */}
         <div className={styles.securityNote}>
           <span>🛡️</span>
           <span>
@@ -344,7 +387,7 @@ export default function PostDetailPage() {
         </div>
       </div>
 
-      {/* ── Modal phóng to toàn màn hình (Lightbox) ─────────── */}
+      {/* ── Modal Lightbox ─────────── */}
       {isLightboxOpen && hasImages && (
         <div
           className={styles.lightboxOverlay}

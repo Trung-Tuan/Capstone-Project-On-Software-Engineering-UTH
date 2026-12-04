@@ -1,10 +1,8 @@
 import { Outlet, Navigate, Link, NavLink } from 'react-router-dom';
 import { ROUTES } from '@constants/index';
+import { useAuth } from '@hooks/useAuth';
+import LoadingSpinner from '@components/ui/LoadingSpinner/LoadingSpinner';
 import styles from './AdminLayout.module.css';
-
-// TODO: replace with useAuth() in Phase 2
-const isAuthenticated = false;
-const isAdmin = false;
 
 const ADMIN_NAV = [
   { to: ROUTES.ADMIN,        label: 'Tổng quan',    icon: '📊', end: true },
@@ -14,6 +12,12 @@ const ADMIN_NAV = [
 ] as const;
 
 export default function AdminLayout() {
+  const { isAuthenticated, isAdmin, isLoading } = useAuth();
+
+  if (isLoading) {
+    return <LoadingSpinner fullScreen />;
+  }
+
   if (!isAuthenticated) return <Navigate to={ROUTES.LOGIN} replace />;
   if (!isAdmin)          return <Navigate to={ROUTES.HOME}  replace />;
 

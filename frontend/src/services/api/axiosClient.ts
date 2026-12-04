@@ -1,9 +1,9 @@
-import axios, { AxiosError, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios';
+import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { API_BASE_URL, STORAGE_KEYS } from '@constants/index';
-import type { ApiError } from '@types/index';
+import type { ApiResponse, ApiError } from '@types';
 
-// ── Axios instance ────────────────────────────────────────
-const axiosClient = axios.create({
+// ── Axios instance tập trung ──────────────────────────────
+export const axiosClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 15000,
   headers: {
@@ -26,95 +26,58 @@ axiosClient.interceptors.request.use(
 );
 
 // ── Response interceptor ──────────────────────────────────
-let isRefreshing = false;
-let failedQueue: Array<{
-  resolve: (token: string) => void;
-  reject: (err: unknown) => void;
-}> = [];
-
-const processQueue = (error: unknown, token: string | null = null) => {
-  failedQueue.forEach(({ resolve, reject }) => {
-    if (error) {
-      reject(error);
-    } else if (token) {
-      resolve(token);
-    }
-  });
-  failedQueue = [];
-};
-
 axiosClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
-    const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean };
+    const status = error.response?.status;
+    const responseData = error.response?.data as Partial<ApiResponse<unknown>> & { errors?: Record<string, string[]> } | undefined;
 
-    // Handle 401 – attempt token refresh
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({
-            resolve: (token) => {
-              if (originalRequest.headers) {
-                originalRequest.headers.Authorization = `Bearer ${token}`;
-              }
-              resolve(axiosClient(originalRequest));
-            },
-            reject,
-          });
-        });
-      }
+    // Xử lý 401 Unauthorized / Hết hạn phiên đăng nhập
+    if (status === 401) {
+      localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
+      localStorage.removeItem(STORAGE_KEYS.USER);
 
-      originalRequest._retry = true;
-      isRefreshing = true;
-
-      try {
-        const refreshToken = localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN);
-        if (!refreshToken) throw new Error('No refresh token');
-
-        const { data } = await axiosClient.post<{ accessToken: string }>(
-          '/auth/refresh',
-          { refreshToken },
-        );
-
-        const newToken = data.accessToken;
-        localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, newToken);
-        processQueue(null, newToken);
-
-        if (originalRequest.headers) {
-          originalRequest.headers.Authorization = `Bearer ${newToken}`;
-        }
-        return axiosClient(originalRequest);
-      } catch (refreshError) {
-        processQueue(refreshError, null);
-        // Clear storage and redirect to login
-        localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
-        localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
-        localStorage.removeItem(STORAGE_KEYS.USER);
-        window.location.href = '/login';
-        return Promise.reject(refreshError);
-      } finally {
-        isRefreshing = false;
+      // Tránh redirect lặp nếu đang ở màn hình login
+      if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
+        window.dispatchEvent(new CustomEvent('auth:session-expired'));
       }
     }
 
-    // Normalize error format
+    // Chuẩn hóa lỗi theo cấu trúc ApiResponse Backend
     const apiError: ApiError = {
-      message: 'Đã có lỗi xảy ra. Vui lòng thử lại.',
-      status: error.response?.status ?? 0,
+      status: status ?? 0,
+      code: responseData?.code,
+      message: responseData?.message || getDefaultErrorMessage(status),
+      errors: responseData?.errors,
     };
 
-    if (error.response?.data) {
-      const responseData = error.response.data as Partial<ApiError>;
-      apiError.message = responseData.message ?? apiError.message;
-      apiError.errors = responseData.errors;
-    } else if (error.code === 'ECONNABORTED') {
-      apiError.message = 'Yêu cầu hết thời gian chờ. Vui lòng kiểm tra kết nối.';
+    if (error.code === 'ECONNABORTED') {
+      apiError.message = 'Yêu cầu hết thời gian chờ (Timeout). Vui lòng thử lại sau.';
     } else if (!error.response) {
-      apiError.message = 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng.';
+      apiError.message = 'Không thể kết nối đến máy chủ Backend (Port 8080). Vui lòng kiểm tra lại dịch vụ.';
     }
 
     return Promise.reject(apiError);
   },
 );
+
+function getDefaultErrorMessage(status?: number): string {
+  switch (status) {
+    case 400:
+      return 'Dữ liệu yêu cầu không hợp lệ (400 Bad Request).';
+    case 401:
+      return 'Phiên làm việc đã hết hạn hoặc chưa đăng nhập (401 Unauthorized).';
+    case 403:
+      return 'Bạn không có quyền thực hiện hành động này (403 Forbidden).';
+    case 404:
+      return 'Không tìm thấy tài nguyên yêu cầu (404 Not Found).';
+    case 409:
+      return 'Dữ liệu bị xung đột trên hệ thống (409 Conflict).';
+    case 500:
+      return 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau (500 Internal Server Error).';
+    default:
+      return 'Đã có lỗi xảy ra trong quá trình xử lý. Vui lòng thử lại.';
+  }
+}
 
 export default axiosClient;

@@ -1,9 +1,10 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import FilterSidebar, { FilterTrigger } from '@components/common/FilterSidebar/FilterSidebar';
-import { getStoredPosts } from '@services/postService';
+import { postService } from '@services/postService';
 import { POST_CATEGORIES, CAMPUS_LOCATIONS } from '@constants/index';
-import type { PostFilters, Post } from '@types/index';
+import type { PostFilters, Post } from '@types';
+import LoadingSpinner from '@components/ui/LoadingSpinner/LoadingSpinner';
 import styles from './PostsPage.module.css';
 
 type SortOption = 'newest' | 'oldest' | 'title-asc' | 'title-desc';
@@ -12,6 +13,8 @@ export default function PostsPage() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [filters, setFilters] = useState<PostFilters>({});
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // ── 1. Debounced Search ─────────────────────────────────
   const [searchInput, setSearchInput] = useState('');
@@ -21,14 +24,11 @@ export default function PostsPage() {
   // ── 2. Sorting & Pagination ──────────────────────────────
   const [sortBy, setSortBy] = useState<SortOption>('newest');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(6);
+  const [pageSize] = useState(12);
+  const [totalItems, setTotalItems] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
 
   const gridTopRef = useRef<HTMLDivElement>(null);
-
-  // Load posts
-  useEffect(() => {
-    setPosts(getStoredPosts());
-  }, []);
 
   // Debounce search effect (350ms delay)
   useEffect(() => {
@@ -36,7 +36,7 @@ export default function PostsPage() {
     const timer = setTimeout(() => {
       setDebouncedKeyword(searchInput.trim());
       setIsSearching(false);
-      setCurrentPage(1); // Reset to page 1 on new search
+      setCurrentPage(1);
     }, 350);
 
     return () => clearTimeout(timer);
@@ -46,6 +46,55 @@ export default function PostsPage() {
   useEffect(() => {
     setFilters(prev => ({ ...prev, keyword: debouncedKeyword || undefined }));
   }, [debouncedKeyword]);
+
+  // Fetch posts from API
+  const fetchPosts = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      let apiSort: 'NEWEST' | 'OLDEST' | 'RELEVANCE' | undefined;
+      if (debouncedKeyword) {
+        apiSort = 'RELEVANCE';
+      } else if (sortBy === 'newest') {
+        apiSort = 'NEWEST';
+      } else if (sortBy === 'oldest') {
+        apiSort = 'OLDEST';
+      }
+
+      const res = await postService.getPosts({
+        keyword: debouncedKeyword || undefined,
+        type: filters.type,
+        status: filters.status,
+        dateFrom: filters.dateFrom,
+        dateTo: filters.dateTo,
+        sortBy: apiSort,
+        page: currentPage - 1,
+        size: pageSize,
+      });
+
+      let items = res.items || [];
+      // Client-side sorting fallback for title-asc / title-desc if selected
+      if (sortBy === 'title-asc') {
+        items = [...items].sort((a, b) => a.title.localeCompare(b.title, 'vi'));
+      } else if (sortBy === 'title-desc') {
+        items = [...items].sort((a, b) => b.title.localeCompare(a.title, 'vi'));
+      }
+
+      setPosts(items);
+      const total = res.totalElements ?? res.totalItems ?? items.length;
+      setTotalItems(total);
+      setTotalPages(Math.max(1, res.totalPages || Math.ceil(total / pageSize)));
+    } catch (err: unknown) {
+      const error = err as { message?: string };
+      setErrorMsg(error.message || 'Không thể tải danh sách bài đăng từ máy chủ.');
+    } finally {
+      setLoading(false);
+    }
+  }, [debouncedKeyword, filters.type, filters.status, filters.dateFrom, filters.dateTo, sortBy, currentPage, pageSize]);
+
+  useEffect(() => {
+    fetchPosts();
+  }, [fetchPosts]);
 
   const activeFilterCount = [
     filters.type,
@@ -66,68 +115,10 @@ export default function PostsPage() {
   const handleFilterChange = (newFilters: PostFilters) => {
     setFilters(prev => ({
       ...newFilters,
-      keyword: prev.keyword, // Preserve search keyword
+      keyword: prev.keyword,
     }));
     setCurrentPage(1);
   };
-
-  // ── Filtered & Sorted Posts ──────────────────────────────
-  const filteredPosts = useMemo(() => {
-    const result = posts.filter(post => {
-      // 1. Loại bài đăng
-      if (filters.type && post.type !== filters.type) return false;
-
-      // 2. Trạng thái bài đăng
-      if (filters.status && post.status !== filters.status) return false;
-
-      // 3. Danh mục
-      if (filters.category && post.category !== filters.category) return false;
-
-      // 4. Vị trí
-      if (filters.location && post.location !== filters.location) return false;
-
-      // 5. Khoảng thời gian
-      if (filters.dateFrom && post.date < filters.dateFrom) return false;
-      if (filters.dateTo && post.date > filters.dateTo) return false;
-
-      // 6. Từ khóa tìm kiếm (Tên, Mô tả, Địa điểm)
-      if (filters.keyword) {
-        const q = filters.keyword.toLowerCase();
-        const matchTitle = post.title.toLowerCase().includes(q);
-        const matchDesc = post.description.toLowerCase().includes(q);
-        const matchLocation = post.location.toLowerCase().includes(q);
-        if (!matchTitle && !matchDesc && !matchLocation) return false;
-      }
-
-      return true;
-    });
-
-    // Sắp xếp
-    return [...result].sort((a, b) => {
-      if (sortBy === 'newest') {
-        return new Date(b.date).getTime() - new Date(a.date).getTime();
-      }
-      if (sortBy === 'oldest') {
-        return new Date(a.date).getTime() - new Date(b.date).getTime();
-      }
-      if (sortBy === 'title-asc') {
-        return a.title.localeCompare(b.title, 'vi');
-      }
-      if (sortBy === 'title-desc') {
-        return b.title.localeCompare(a.title, 'vi');
-      }
-      return 0;
-    });
-  }, [posts, filters, sortBy]);
-
-  // ── Pagination Calculation ───────────────────────────────
-  const totalItems = filteredPosts.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-
-  const paginatedPosts = useMemo(() => {
-    const startIndex = (currentPage - 1) * pageSize;
-    return filteredPosts.slice(startIndex, startIndex + pageSize);
-  }, [filteredPosts, currentPage, pageSize]);
 
   const handlePageChange = (newPage: number) => {
     if (newPage >= 1 && newPage <= totalPages) {
@@ -136,21 +127,35 @@ export default function PostsPage() {
     }
   };
 
-  const getLocationLabel = (val: string) => {
+  const getLocationLabel = (val: string | any) => {
+    if (typeof val === 'object' && val !== null) {
+      return `${val.roomZone || ''} ${val.buildingName || ''}`.trim();
+    }
     return CAMPUS_LOCATIONS.find(l => l.value === val)?.label || val;
   };
 
-  const getCategoryLabel = (val: string) => {
+  const getCategoryLabel = (val: string | any) => {
+    if (typeof val === 'object' && val !== null) {
+      return val.categoryName || '';
+    }
     return POST_CATEGORIES.find(c => c.value === val)?.label || val;
   };
 
   const pageNumbers = useMemo(() => {
     const pages: number[] = [];
-    for (let i = 1; i <= totalPages; i++) {
+    const maxVisible = 5;
+    let start = Math.max(1, currentPage - Math.floor(maxVisible / 2));
+    let end = Math.min(totalPages, start + maxVisible - 1);
+
+    if (end - start + 1 < maxVisible) {
+      start = Math.max(1, end - maxVisible + 1);
+    }
+
+    for (let i = start; i <= end; i++) {
       pages.push(i);
     }
     return pages;
-  }, [totalPages]);
+  }, [currentPage, totalPages]);
 
   return (
     <div className={`container ${styles.pageContainer}`}>
@@ -194,7 +199,7 @@ export default function PostsPage() {
       </div>
 
       <div className={styles.layout}>
-        {/* ── BỘ LỌC ĐA NĂNG (Sidebar bên trái trên Desktop / Drawer trên Mobile) ── */}
+        {/* ── BỘ LỌC ĐA NĂNG ── */}
         <FilterSidebar
           filters={filters}
           onFilterChange={handleFilterChange}
@@ -203,9 +208,9 @@ export default function PostsPage() {
           onDrawerClose={() => setDrawerOpen(false)}
         />
 
-        {/* ── MAIN CONTENT: Controls + Card-based Grid + Pagination ── */}
+        {/* ── MAIN CONTENT ── */}
         <main className={styles.main} ref={gridTopRef}>
-          {/* ── Thanh điều khiển: Số kết quả + Sắp xếp + Nút mở Drawer ── */}
+          {/* Controls bar */}
           <div className={styles.controlsBar}>
             <div className={styles.resultsCount}>
               <span>
@@ -220,7 +225,6 @@ export default function PostsPage() {
             </div>
 
             <div className={styles.controlsRight}>
-              {/* Dropdown sắp xếp */}
               <div className={styles.sortGroup}>
                 <label htmlFor="posts-sort-select" className={styles.sortLabel}>
                   Sắp xếp:
@@ -229,7 +233,10 @@ export default function PostsPage() {
                   id="posts-sort-select"
                   className={styles.sortSelect}
                   value={sortBy}
-                  onChange={e => setSortBy(e.target.value as SortOption)}
+                  onChange={e => {
+                    setSortBy(e.target.value as SortOption);
+                    setCurrentPage(1);
+                  }}
                 >
                   <option value="newest">🕒 Mới nhất</option>
                   <option value="oldest">⏳ Cũ nhất</option>
@@ -238,7 +245,6 @@ export default function PostsPage() {
                 </select>
               </div>
 
-              {/* Nút bật bộ lọc trên di động */}
               <FilterTrigger
                 count={activeFilterCount}
                 onClick={() => setDrawerOpen(true)}
@@ -246,7 +252,7 @@ export default function PostsPage() {
             </div>
           </div>
 
-          {/* ── Active Filter Tags (nếu có bộ lọc nào được chọn) ── */}
+          {/* Active tags */}
           {activeFilterCount > 0 && (
             <div className={styles.activeTagsRow}>
               <span className={styles.activeTagLabel}>Bộ lọc đang chọn:</span>
@@ -312,7 +318,7 @@ export default function PostsPage() {
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: 'var(--color-primary-600)',
+                  color: 'var(--color-primary)',
                   fontSize: '11px',
                   fontWeight: 'bold',
                   cursor: 'pointer',
@@ -324,8 +330,42 @@ export default function PostsPage() {
             </div>
           )}
 
-          {/* ── GIAO DIỆN DANH SÁCH DẠNG THẺ (CARD-BASED VIEW) ── */}
-          {paginatedPosts.length === 0 ? (
+          {/* Error Banner */}
+          {errorMsg && (
+            <div style={{
+              background: '#fee2e2',
+              color: '#b91c1c',
+              padding: 'var(--space-3) var(--space-4)',
+              borderRadius: 'var(--radius-md)',
+              marginBottom: 'var(--space-4)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <span>⚠️ {errorMsg}</span>
+              <button
+                type="button"
+                onClick={fetchPosts}
+                style={{
+                  background: '#b91c1c',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: 'var(--radius-sm)',
+                  padding: '4px 12px',
+                  cursor: 'pointer'
+                }}
+              >
+                Thử lại
+              </button>
+            </div>
+          )}
+
+          {/* Grid Content */}
+          {loading ? (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-16)' }}>
+              <LoadingSpinner />
+            </div>
+          ) : posts.length === 0 ? (
             <div className={styles.emptyCard}>
               <div className={styles.emptyIcon}>🔍</div>
               <h2 className={styles.emptyTitle}>Không tìm thấy bài đăng nào</h2>
@@ -342,11 +382,12 @@ export default function PostsPage() {
             </div>
           ) : (
             <div className={styles.postsGrid}>
-              {paginatedPosts.map(post => {
+              {posts.map(post => {
                 const isLost = post.type === 'LOST';
-                const isResolved = post.status === 'RESOLVED';
+                const isResolved = post.status === 'RESOLVED' || post.status === 'CLAIMED';
                 const hasImages = post.imageUrls && post.imageUrls.length > 0;
-                const authorInitial = post.author?.name ? post.author.name.charAt(0).toUpperCase() : 'U';
+                const authorDispName = (post.author as any)?.fullName || (post.author as any)?.name || 'Sinh viên';
+                const authorInitial = authorDispName.charAt(0).toUpperCase();
 
                 return (
                   <Link
@@ -355,11 +396,11 @@ export default function PostsPage() {
                     className={styles.postCard}
                     id={`post-card-${post.id}`}
                   >
-                    {/* Hình ảnh món đồ */}
+                    {/* Hình ảnh */}
                     <div className={styles.cardImgWrap}>
                       {hasImages ? (
                         <img
-                          src={post.imageUrls[0]}
+                          src={post.imageUrls![0]}
                           alt={post.title}
                           className={styles.cardImg}
                           loading="lazy"
@@ -371,7 +412,7 @@ export default function PostsPage() {
                         </div>
                       )}
 
-                      {/* NHÃN: "Mất đồ" (Màu đỏ) và "Nhặt được" (Màu xanh lá) theo yêu cầu */}
+                      {/* NHÃN: "Mất đồ" (Đỏ) và "Nhặt được" (Xanh lá) */}
                       <div className={styles.badgeFloatTopLeft}>
                         {isLost ? (
                           <span className={styles.badgeLostRed}>
@@ -386,7 +427,6 @@ export default function PostsPage() {
                         )}
                       </div>
 
-                      {/* Nhãn Đã nhận lại nếu RESOLVED */}
                       {isResolved && (
                         <div className={styles.badgeResolvedOverlay}>
                           ✓ Đã nhận lại
@@ -405,13 +445,13 @@ export default function PostsPage() {
                       </div>
                     </div>
 
-                    {/* Footer card: tác giả + danh mục */}
+                    {/* Footer card */}
                     <div className={styles.cardFooter}>
                       <div className={styles.cardAuthor}>
                         {post.author?.avatarUrl ? (
                           <img
                             src={post.author.avatarUrl}
-                            alt={post.author.name}
+                            alt={authorDispName}
                             className={styles.authorAvatarSm}
                           />
                         ) : (
@@ -419,7 +459,7 @@ export default function PostsPage() {
                             {authorInitial}
                           </div>
                         )}
-                        <span className={styles.authorNameSm}>{post.author?.name || 'Sinh viên'}</span>
+                        <span className={styles.authorNameSm}>{authorDispName}</span>
                       </div>
 
                       <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
@@ -440,56 +480,37 @@ export default function PostsPage() {
               </div>
 
               <div className={styles.paginationRow}>
-                {/* Nút Trang trước */}
                 <button
                   type="button"
                   className={styles.pageBtn}
                   onClick={() => handlePageChange(currentPage - 1)}
-                  disabled={currentPage <= 1}
+                  disabled={currentPage <= 1 || loading}
                   aria-label="Trang trước"
                 >
-                  ‹ Trước
+                  ← Trước
                 </button>
 
-                {/* Các nút số trang */}
-                {pageNumbers.map(page => (
+                {pageNumbers.map(num => (
                   <button
-                    key={page}
+                    key={num}
                     type="button"
-                    className={`${styles.pageBtn} ${page === currentPage ? styles.pageBtnActive : ''}`}
-                    onClick={() => handlePageChange(page)}
-                    aria-label={`Trang ${page}`}
-                    aria-current={page === currentPage ? 'page' : undefined}
+                    className={`${styles.pageBtn} ${currentPage === num ? styles.activePageBtn : ''}`}
+                    onClick={() => handlePageChange(num)}
+                    disabled={loading}
                   >
-                    {page}
+                    {num}
                   </button>
                 ))}
 
-                {/* Nút Trang sau */}
                 <button
                   type="button"
                   className={styles.pageBtn}
                   onClick={() => handlePageChange(currentPage + 1)}
-                  disabled={currentPage >= totalPages}
+                  disabled={currentPage >= totalPages || loading}
                   aria-label="Trang sau"
                 >
-                  Sau ›
+                  Sau →
                 </button>
-
-                {/* Số lượng bài mỗi trang */}
-                <select
-                  className={styles.pageSizeSelect}
-                  value={pageSize}
-                  onChange={e => {
-                    setPageSize(Number(e.target.value));
-                    setCurrentPage(1);
-                  }}
-                  aria-label="Số bài trên mỗi trang"
-                >
-                  <option value={6}>6 / trang</option>
-                  <option value={9}>9 / trang</option>
-                  <option value={12}>12 / trang</option>
-                </select>
               </div>
             </div>
           )}

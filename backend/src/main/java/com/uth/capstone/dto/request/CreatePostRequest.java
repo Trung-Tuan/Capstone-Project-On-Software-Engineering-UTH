@@ -40,4 +40,7 @@ public class CreatePostRequest {
 
     @Size(max = 3, message = "Mỗi bài đăng chỉ được phép đính kèm tối đa 3 ảnh")
     private List<@Size(max = 500, message = "Đường dẫn ảnh không được vượt quá 500 ký tự") String> imageUrls;
+
+    @Size(max = 200, message = "Thông tin người giao nộp không vượt quá 200 ký tự")
+    private String handoverBy;
 }

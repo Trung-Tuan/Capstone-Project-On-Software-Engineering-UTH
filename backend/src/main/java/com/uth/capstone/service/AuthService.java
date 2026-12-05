@@ -5,6 +5,8 @@ import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
 import com.uth.capstone.dto.request.GoogleLoginRequest;
+import com.uth.capstone.dto.request.SchoolEmailLoginRequest;
+import com.uth.capstone.dto.request.UpdateProfileRequest;
 import com.uth.capstone.dto.response.AuthResponse;
 import com.uth.capstone.dto.response.UserResponse;
 import com.uth.capstone.entity.User;
@@ -88,6 +90,70 @@ public class AuthService {
                 .expiresIn(jwtTokenProvider.getJwtExpirationMs() / 1000)
                 .user(toUserResponse(user))
                 .build();
+    }
+
+    @Transactional
+    public AuthResponse authenticateWithSchoolEmail(SchoolEmailLoginRequest request) {
+        String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
+        if (!schoolEmailValidator.isValidSchoolEmail(email)) {
+            throw new AppException(ErrorCode.INVALID_SCHOOL_EMAIL);
+        }
+
+        String defaultName = StringUtils.hasText(request.getFullName())
+                ? request.getFullName().trim()
+                : email.substring(0, email.indexOf('@'));
+
+        User user = userRepository.findByEmail(email)
+                .orElseGet(() -> createNewUser(email, defaultName));
+
+        if (user.getStatus() == UserStatus.LOCKED) {
+            throw new AppException(ErrorCode.USER_LOCKED);
+        }
+
+        boolean changed = false;
+        if (StringUtils.hasText(request.getFullName()) && !request.getFullName().trim().equals(user.getFullName())) {
+            user.setFullName(request.getFullName().trim());
+            changed = true;
+        }
+        if (StringUtils.hasText(request.getPhoneNumber()) && !StringUtils.hasText(user.getPhoneNumber())) {
+            user.setPhoneNumber(request.getPhoneNumber().trim());
+            changed = true;
+        }
+        if (changed) {
+            user = userRepository.save(user);
+        }
+
+        String accessToken = jwtTokenProvider.generateToken(user);
+        return AuthResponse.builder()
+                .accessToken(accessToken)
+                .tokenType("Bearer")
+                .expiresIn(jwtTokenProvider.getJwtExpirationMs() / 1000)
+                .user(toUserResponse(user))
+                .build();
+    }
+
+    @Transactional
+    public UserResponse updateCurrentUserProfile(UpdateProfileRequest request) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !(authentication.getPrincipal() instanceof CustomUserDetails userDetails)) {
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
+
+        User user = userRepository.findById(userDetails.getUserId())
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+
+        if (user.getStatus() == UserStatus.LOCKED) {
+            throw new AppException(ErrorCode.USER_LOCKED);
+        }
+
+        if (StringUtils.hasText(request.getFullName())) {
+            user.setFullName(request.getFullName().trim());
+        }
+        if (request.getPhoneNumber() != null) {
+            user.setPhoneNumber(StringUtils.hasText(request.getPhoneNumber()) ? request.getPhoneNumber().trim() : null);
+        }
+
+        return toUserResponse(userRepository.save(user));
     }
 
     @Transactional(readOnly = true)

@@ -40,8 +40,11 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Swagger & OpenAPI Documentation
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        // Public Auth Endpoint (Google OAuth2 Login)
-                        .requestMatchers("/api/auth/google", "/auth/google").permitAll()
+                        // Public Auth Endpoints (Google OAuth2 & School Email DB Login)
+                        .requestMatchers("/api/auth/google", "/auth/google", "/api/auth/login", "/auth/login").permitAll()
+                        // Bài đăng cá nhân yêu cầu xác thực JWT (đặt trước GET /api/posts/** công khai)
+                        .requestMatchers(HttpMethod.GET, "/api/posts/me", "/posts/me")
+                        .hasAnyRole("STUDENT", "STAFF", "ADMIN", "SECURITY", "SAC")
                         // Public GET Endpoints (Tra cứu, tìm kiếm bài đăng, danh mục, địa điểm, xem ảnh Local Storage)
                         .requestMatchers(HttpMethod.GET,
                                 "/api/posts/**", "/posts/**",

@@ -30,6 +30,10 @@ public class PostResponse {
     private PostStatus status;
     private LocalDateTime createdAt;
     private Double relevanceScore;
+    private String rejectReason;
+    private Boolean isStoragePost;
+    private String handoverBy;
+    private String handoverCode;
 
     private CategoryInfo category;
     private LocationInfo location;

@@ -1,6 +1,8 @@
 package com.uth.capstone.controller;
 
 import com.uth.capstone.dto.request.GoogleLoginRequest;
+import com.uth.capstone.dto.request.SchoolEmailLoginRequest;
+import com.uth.capstone.dto.request.UpdateProfileRequest;
 import com.uth.capstone.dto.response.ApiResponse;
 import com.uth.capstone.dto.response.AuthResponse;
 import com.uth.capstone.dto.response.UserResponse;
@@ -35,6 +37,18 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.success("Đăng nhập thành công", authResponse));
     }
 
+    @PostMapping("/login")
+    @Operation(
+            summary = "Đăng nhập bằng Email trường học UTH trực tiếp với CSDL",
+            description = "Kiểm tra đuôi email (@ut.edu.vn / @uth.edu.vn), tạo hoặc lấy tài khoản thực từ bảng User trong MariaDB và cấp JWT."
+    )
+    public ResponseEntity<ApiResponse<AuthResponse>> loginWithSchoolEmail(
+            @Valid @RequestBody SchoolEmailLoginRequest request
+    ) {
+        AuthResponse authResponse = authService.authenticateWithSchoolEmail(request);
+        return ResponseEntity.ok(ApiResponse.success("Đăng nhập thành công", authResponse));
+    }
+
     @GetMapping("/me")
     @Operation(
             summary = "Lấy thông tin người dùng đang đăng nhập",
@@ -43,5 +57,16 @@ public class AuthController {
     public ResponseEntity<ApiResponse<UserResponse>> getCurrentUser() {
         UserResponse currentUser = authService.getCurrentUser();
         return ResponseEntity.ok(ApiResponse.success(currentUser));
+    }
+
+    @PutMapping("/me")
+    @Operation(
+            summary = "Cập nhật thông tin hồ sơ cá nhân (Họ tên, Số điện thoại) trong CSDL"
+    )
+    public ResponseEntity<ApiResponse<UserResponse>> updateCurrentUserProfile(
+            @Valid @RequestBody UpdateProfileRequest request
+    ) {
+        UserResponse updated = authService.updateCurrentUserProfile(request);
+        return ResponseEntity.ok(ApiResponse.success("Đã cập nhật hồ sơ cá nhân", updated));
     }
 }

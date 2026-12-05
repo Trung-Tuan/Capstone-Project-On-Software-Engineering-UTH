@@ -62,6 +62,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PostService {
 
+    public static final String HANDOVER_MARKER = "\n\n[HANDOVER_BY]: ";
+    public static final String REJECT_REASON_MARKER = "\n\n[REJECT_REASON]: ";
+
     private static final int MAX_IMAGES_PER_POST = 3;
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_IMAGE_URL_LENGTH = 500;
@@ -120,6 +123,14 @@ public class PostService {
         Category category = findCategoryById(request.getCategoryId());
         Location location = findLocationById(request.getLocationId());
 
+        String fullDescription = request.getDescription().trim();
+        boolean isStorageIntake = request.getItemType() == ItemType.FOUND
+                && author.getRole() != null
+                && AUTO_APPROVED_ROLES.contains(author.getRole());
+        if (isStorageIntake && StringUtils.hasText(request.getHandoverBy())) {
+            fullDescription = fullDescription + HANDOVER_MARKER + request.getHandoverBy().trim();
+        }
+
         ItemPost post = ItemPost.builder()
                 .user(author)
                 .title(request.getTitle().trim())
@@ -127,7 +138,7 @@ public class PostService {
                 .category(category)
                 .location(location)
                 .incidentDate(request.getIncidentDate())
-                .description(request.getDescription().trim())
+                .description(fullDescription)
                 .status(resolveInitialPostStatus(author))
                 .images(new ArrayList<>())
                 .build();
@@ -217,6 +228,18 @@ public class PostService {
                 .sortBy(searchRequest.getSortBy().name())
                 .queryTimeMs(queryTimeMs)
                 .build();
+    }
+
+    /**
+     * Lấy toàn bộ bài đăng do người dùng hiện tại tạo (gồm cả PENDING / REJECTED / APPROVED / RESOLVED / CLAIMED).
+     */
+    @Transactional(readOnly = true)
+    public List<PostResponse> getMyPosts() {
+        CustomUserDetails currentUser = getCurrentUserDetails();
+        return itemPostRepository.findByUserIdWithDetails(currentUser.getUserId())
+                .stream()
+                .map(this::toPublicPostResponse)
+                .toList();
     }
 
     /**
@@ -563,20 +586,51 @@ public class PostService {
                 .map(ItemImage::getImageUrl)
                 .toList();
 
+        String rawDesc = post.getDescription() != null ? post.getDescription() : "";
+        String rejectReason = extractMarker(rawDesc, REJECT_REASON_MARKER);
+        String withoutReject = stripMarker(rawDesc, REJECT_REASON_MARKER);
+        String handoverBy = extractMarker(withoutReject, HANDOVER_MARKER);
+        String cleanDesc = stripMarker(withoutReject, HANDOVER_MARKER);
+
+        boolean storagePost = post.getItemType() == ItemType.FOUND
+                && author != null
+                && author.getRole() != null
+                && AUTO_APPROVED_ROLES.contains(author.getRole());
+
+        String handoverCode = storagePost && post.getPostId() != null
+                ? "BB-UTH-" + post.getPostId()
+                : null;
+
         return PostResponse.builder()
                 .postId(post.getPostId())
                 .title(post.getTitle())
                 .itemType(post.getItemType())
-                .description(post.getDescription())
+                .description(cleanDesc)
                 .incidentDate(post.getIncidentDate())
                 .status(post.getStatus())
                 .createdAt(post.getCreatedAt())
+                .rejectReason(rejectReason)
+                .isStoragePost(storagePost ? Boolean.TRUE : null)
+                .handoverBy(handoverBy)
+                .handoverCode(handoverCode)
                 .category(categoryInfo)
                 .location(locationInfo)
                 .author(authorInfo)
                 .images(imageInfos)
                 .imageUrls(imageUrls)
                 .build();
+    }
+
+    private String extractMarker(String text, String marker) {
+        int idx = text.indexOf(marker);
+        if (idx < 0) return null;
+        String value = text.substring(idx + marker.length()).trim();
+        return value.isEmpty() ? null : value;
+    }
+
+    private String stripMarker(String text, String marker) {
+        int idx = text.indexOf(marker);
+        return idx >= 0 ? text.substring(0, idx) : text;
     }
 
     private record ParsedEndDate(LocalDateTime dateTime, boolean exclusive) {

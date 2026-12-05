@@ -18,6 +18,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 /**
  * Controller cung cấp các API quản lý & tìm kiếm bài đăng Mất đồ / Nhặt được:
  * - POST /posts (& /api/posts): Tạo mới bài đăng Mất đồ / Nhặt được (PENDING hoặc tự động APPROVED).
@@ -135,6 +137,15 @@ public class PostController {
                 effectiveSize
         );
         return ResponseEntity.ok(ApiResponse.success(result));
+    }
+
+    @GetMapping("/me")
+    @Operation(
+            summary = "Lấy danh sách bài đăng của người dùng hiện tại",
+            description = "Yêu cầu đăng nhập JWT, trả về tất cả bài đăng thuộc tài khoản hiện tại ở mọi trạng thái."
+    )
+    public ResponseEntity<ApiResponse<List<PostResponse>>> getMyPosts() {
+        return ResponseEntity.ok(ApiResponse.success(postService.getMyPosts()));
     }
 
     @GetMapping("/{id}")

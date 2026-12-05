@@ -6,7 +6,7 @@ Nền tảng Web tập trung hỗ trợ sinh viên, giảng viên, cán bộ nh�
 
 ---
 
-## ✨ Tính Năng Trọng Tâm & Kiến Trúc Giải Pháp
+## Tính Năng Trọng Tâm & Kiến Trúc Giải Pháp
 
 - **Xác thực SSO trường học & Phân quyền RBAC 5 vai trò:** Đăng nhập bằng Google Identity Services (OAuth 2.0 ID Token), bắt buộc đuôi email trường (`@ut.edu.vn`, `@uth.edu.vn`), tự động trích xuất Mã số sinh viên (`StudentID`) khi tạo tài khoản lần đầu, cấp phát Stateless JWT (`HS256`) và phân quyền 5 vai trò: `STUDENT`, `STAFF`, `ADMIN`, `SECURITY`, `SAC`.
 - **Bảo vệ quyền riêng tư theo thiết kế (Privacy by Design):** Tuyệt đối ẩn số điện thoại cá nhân (`PhoneNumber`) của người đăng trên toàn bộ API danh sách và chi tiết bài đăng công khai.
@@ -16,7 +16,7 @@ Nền tảng Web tập trung hỗ trợ sinh viên, giảng viên, cán bộ nh�
 
 ---
 
-## 🛠️ Công Nghệ Sử Dụng (Tech Stack)
+## Công Nghệ Sử Dụng (Tech Stack)
 
 | Phân hệ | Công nghệ & Thư viện chính |
 | :--- | :--- |

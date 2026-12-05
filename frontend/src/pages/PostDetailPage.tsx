@@ -27,7 +27,7 @@ import {
   TrashIcon,
   UserIcon,
 } from '@components/ui/Icons/Icons';
-import type { ItemType, Post } from '@/types';
+import type { CategoryInfo, ItemType, LocationInfo, Post } from '@/types';
 import styles from './PostDetailPage.module.css';
 
 export default function PostDetailPage() {
@@ -36,8 +36,23 @@ export default function PostDetailPage() {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const categories = catalogService.getCategories();
-  const locations = catalogService.getLocations();
+  const [categories, setCategories] = useState<CategoryInfo[]>([]);
+  const [locations, setLocations] = useState<LocationInfo[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([catalogService.getCategories(), catalogService.getLocations()])
+      .then(([cats, locs]) => {
+        if (active) {
+          setCategories(cats);
+          setLocations(locs);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [post, setPost] = useState<Post | null>(null);
   const [loading, setLoading] = useState(true);
@@ -120,18 +135,14 @@ export default function PostDetailPage() {
     if (!user) return;
     setActionBusy(true);
     try {
-      const updated = await postService.updatePost(
-        post.postId,
-        {
-          title: editTitle,
-          itemType: editType,
-          categoryId: editCategoryId,
-          locationId: editLocationId,
-          incidentDate: editIncidentDate.length === 16 ? `${editIncidentDate}:00` : editIncidentDate,
-          description: editDescription,
-        },
-        user,
-      );
+      const updated = await postService.updatePost(post.postId, {
+        title: editTitle,
+        itemType: editType,
+        categoryId: editCategoryId,
+        locationId: editLocationId,
+        incidentDate: editIncidentDate.length === 16 ? `${editIncidentDate}:00` : editIncidentDate,
+        description: editDescription,
+      });
       setPost(updated);
       setEditOpen(false);
       showToast('Đã cập nhật nội dung bài đăng thành công', 'success');
@@ -146,7 +157,7 @@ export default function PostDetailPage() {
     if (!user) return;
     setActionBusy(true);
     try {
-      const updated = await postService.updatePostStatusByAuthor(post.postId, resolveStatus, user);
+      const updated = await postService.updatePostStatusByAuthor(post.postId, resolveStatus);
       setPost(updated);
       setResolveOpen(false);
       showToast(`Đã đổi trạng thái bài đăng thành ${POST_STATUS_META[resolveStatus].label}`, 'success');
@@ -161,7 +172,7 @@ export default function PostDetailPage() {
     if (!user) return;
     setActionBusy(true);
     try {
-      await postService.deletePost(post.postId, user);
+      await postService.deletePost(post.postId);
       setDeleteOpen(false);
       showToast('Đã xóa bài đăng thành công', 'info');
       navigate(ROUTES.POSTS);

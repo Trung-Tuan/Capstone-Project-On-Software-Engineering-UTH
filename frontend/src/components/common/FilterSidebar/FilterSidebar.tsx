@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { catalogService } from '@services/clfsService';
 import { CloseIcon, FilterIcon, SearchIcon } from '@components/ui/Icons/Icons';
-import type { PostFilterStatus, PostFilters } from '@/types';
+import type { CategoryInfo, LocationInfo, PostFilterStatus, PostFilters } from '@/types';
 import styles from './FilterSidebar.module.css';
 
 interface FilterSidebarProps {
@@ -26,8 +26,23 @@ export default function FilterSidebar({
   isDrawerOpen = false,
   onDrawerClose,
 }: FilterSidebarProps) {
-  const categories = catalogService.getCategories();
-  const locations = catalogService.getLocations();
+  const [categories, setCategories] = useState<CategoryInfo[]>([]);
+  const [locations, setLocations] = useState<LocationInfo[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([catalogService.getCategories(), catalogService.getLocations()])
+      .then(([cats, locs]) => {
+        if (active) {
+          setCategories(cats);
+          setLocations(locs);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [local, setLocal] = useState<PostFilters>(filters);
   const [locSearch, setLocSearch] = useState('');

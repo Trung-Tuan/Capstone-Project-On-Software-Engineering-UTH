@@ -97,14 +97,11 @@ export default function ClaimPage() {
 
     setSubmitting(true);
     try {
-      await claimService.createClaim(
-        {
-          postId: post.postId,
-          proofDescription: trimmed,
-          proofAttachmentUrl: proofAttachmentUrl || undefined,
-        },
-        user,
-      );
+      await claimService.createClaim({
+        postId: post.postId,
+        proofDescription: trimmed,
+        proofAttachmentUrl: proofAttachmentUrl || undefined,
+      });
       showToast(
         'Yêu cầu xác minh (SUBMITTED) đã được gửi kèm thông báo Email tới người nhặt đồ.',
         'success',

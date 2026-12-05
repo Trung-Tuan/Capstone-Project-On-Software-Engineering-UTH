@@ -13,7 +13,7 @@ import {
   SearchIcon,
   ShieldCheckIcon,
 } from '@components/ui/Icons/Icons';
-import type { Post } from '@/types';
+import type { CategoryInfo, Post } from '@/types';
 import styles from './HomePage.module.css';
 
 const PROCESS_STEPS = [
@@ -42,8 +42,8 @@ const PROCESS_STEPS = [
 export default function HomePage() {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
-  const categories = catalogService.getCategories();
 
+  const [categories, setCategories] = useState<CategoryInfo[]>([]);
   const [keyword, setKeyword] = useState('');
   const [recentPosts, setRecentPosts] = useState<Post[]>([]);
   const [counts, setCounts] = useState({ lost: 0, found: 0, returned: 0 });
@@ -54,19 +54,23 @@ export default function HomePage() {
     async function load() {
       setLoading(true);
       try {
-        const [latest, lostRes, foundRes, retRes] = await Promise.all([
+        const [cats, latest, lostRes, foundRes, retRes] = await Promise.all([
+          catalogService.getCategories(),
           postService.searchPosts({ page: 0, size: 6, sortBy: 'NEWEST' }),
           postService.searchPosts({ status: 'LOST', page: 0, size: 1 }),
           postService.searchPosts({ status: 'FOUND', page: 0, size: 1 }),
           postService.searchPosts({ status: 'RETURNED', page: 0, size: 1 }),
         ]);
         if (!active) return;
+        setCategories(cats);
         setRecentPosts(latest.items);
         setCounts({
           lost: lostRes.totalElements,
           found: foundRes.totalElements,
           returned: retRes.totalElements,
         });
+      } catch {
+        // Keep clean empty state if backend is unreachable
       } finally {
         if (active) setLoading(false);
       }

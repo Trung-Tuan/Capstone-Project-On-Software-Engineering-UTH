@@ -10,7 +10,7 @@ import {
   PlusIcon,
   SearchIcon,
 } from '@components/ui/Icons/Icons';
-import type { PageResponse, Post, PostFilterStatus, PostFilters, PostSortBy } from '@/types';
+import type { CategoryInfo, LocationInfo, PageResponse, Post, PostFilterStatus, PostFilters, PostSortBy } from '@/types';
 import styles from './PostsPage.module.css';
 
 function parseFiltersFromParams(sp: URLSearchParams): PostFilters {
@@ -36,8 +36,25 @@ function parseFiltersFromParams(sp: URLSearchParams): PostFilters {
 export default function PostsPage() {
   const { isAuthenticated } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const categories = catalogService.getCategories();
-  const locations = catalogService.getLocations();
+  const [categories, setCategories] = useState<CategoryInfo[]>([]);
+  const [locations, setLocations] = useState<LocationInfo[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([catalogService.getCategories(), catalogService.getLocations()])
+      .then(([cats, locs]) => {
+        if (active) {
+          setCategories(cats);
+          setLocations(locs);
+        }
+      })
+      .catch(() => {
+        // Handled by main search error banner
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filters = useMemo(() => parseFiltersFromParams(searchParams), [searchParams]);
 

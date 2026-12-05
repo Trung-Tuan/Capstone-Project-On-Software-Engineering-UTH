@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { POST_STATUS_META, ROLE_LABELS, ROUTES, formatDateVN } from '@constants/index';
 import { useAuth } from '@contexts/AuthContext';
+import { useToast } from '@contexts/ToastContext';
 import { postService } from '@services/clfsService';
+import Modal from '@components/ui/Modal/Modal';
 import LoadingSpinner from '@components/ui/LoadingSpinner/LoadingSpinner';
 import {
+  EditIcon,
   MailIcon,
   PhoneIcon,
   PlusIcon,
@@ -15,10 +18,15 @@ import type { Post, PostStatus } from '@/types';
 import styles from './ProfilePage.module.css';
 
 export default function ProfilePage() {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, updateProfile } = useAuth();
+  const { showToast } = useToast();
   const [posts, setPosts] = useState<Post[]>([]);
   const [statusFilter, setStatusFilter] = useState<'ALL' | PostStatus>('ALL');
   const [loading, setLoading] = useState(true);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [fullNameInput, setFullNameInput] = useState('');
+  const [phoneInput, setPhoneInput] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -26,8 +34,12 @@ export default function ProfilePage() {
     async function load() {
       setLoading(true);
       try {
-        const myPosts = await postService.getMyPosts(user!.userId);
+        const myPosts = await postService.getMyPosts();
         if (active) setPosts(myPosts);
+      } catch (err) {
+        if (active) {
+          showToast((err as { message?: string })?.message || 'Không thể tải bài đăng cá nhân', 'error');
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -36,9 +48,32 @@ export default function ProfilePage() {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, showToast]);
 
   if (!isAuthenticated || !user) return <Navigate to={ROUTES.LOGIN} replace />;
+
+  const openProfileModal = () => {
+    setFullNameInput(user.fullName);
+    setPhoneInput(user.phoneNumber ?? '');
+    setEditProfileOpen(true);
+  };
+
+  const handleSaveProfile = async (e: FormEvent) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    try {
+      await updateProfile({
+        fullName: fullNameInput.trim() || user.fullName,
+        phoneNumber: phoneInput.trim(),
+      });
+      showToast('Đã lưu thông tin hồ sơ vào cơ sở dữ liệu', 'success');
+      setEditProfileOpen(false);
+    } catch (err) {
+      showToast((err as { message?: string })?.message || 'Không thể cập nhật hồ sơ', 'error');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   const visiblePosts =
     statusFilter === 'ALL' ? posts : posts.filter((p) => p.status === statusFilter);
@@ -66,10 +101,59 @@ export default function ProfilePage() {
             <span><PhoneIcon size={14} /> SĐT cá nhân: <strong className="mono">{user.phoneNumber || 'Chưa cập nhật'}</strong> (ẩn công khai)</span>
           </div>
         </div>
-        <Link to={ROUTES.POST_NEW} className="btn btn-primary">
-          <PlusIcon size={17} /> Đăng tin mới
-        </Link>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary" onClick={openProfileModal}>
+            <EditIcon size={16} /> Cập nhật SĐT
+          </button>
+          <Link to={ROUTES.POST_NEW} className="btn btn-primary">
+            <PlusIcon size={17} /> Đăng tin mới
+          </Link>
+        </div>
       </section>
+
+      <Modal
+        isOpen={editProfileOpen}
+        onClose={() => setEditProfileOpen(false)}
+        title="Cập nhật hồ sơ cá nhân"
+        subtitle="Số điện thoại được ẩn công khai và chỉ mở khóa khi yêu cầu Claim được chấp nhận (ACCEPTED)"
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setEditProfileOpen(false)}>
+              Hủy
+            </button>
+            <button type="submit" form="edit-profile-form" className="btn btn-primary" disabled={savingProfile}>
+              {savingProfile ? 'Đang lưu...' : 'Lưu thay đổi'}
+            </button>
+          </>
+        }
+      >
+        <form id="edit-profile-form" onSubmit={handleSaveProfile} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div className="form-field">
+            <label htmlFor="profile-fullname" className="form-label">Họ và tên</label>
+            <input
+              id="profile-fullname"
+              type="text"
+              className="form-input"
+              value={fullNameInput}
+              onChange={(e) => setFullNameInput(e.target.value)}
+              maxLength={150}
+              required
+            />
+          </div>
+          <div className="form-field">
+            <label htmlFor="profile-phone" className="form-label">Số điện thoại liên hệ</label>
+            <input
+              id="profile-phone"
+              type="tel"
+              className="form-input"
+              value={phoneInput}
+              onChange={(e) => setPhoneInput(e.target.value)}
+              placeholder="VD: 0901234567"
+              maxLength={20}
+            />
+          </div>
+        </form>
+      </Modal>
 
       {/* Personal Posts Management */}
       <section className={styles.postsSection} aria-labelledby="my-posts-title">

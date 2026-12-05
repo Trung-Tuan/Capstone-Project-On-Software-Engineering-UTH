@@ -6,7 +6,8 @@ import type { AuthResponse, AuthState, User } from '@/types';
 interface AuthContextValue extends AuthState {
   isAdmin: boolean;
   loginWithGoogle: (idToken: string) => Promise<User>;
-  loginDemoEmail: (email: string) => Promise<User>;
+  loginWithEmail: (payload: { email: string; fullName?: string; phoneNumber?: string }) => Promise<User>;
+  updateProfile: (payload: { fullName?: string; phoneNumber?: string }) => Promise<User>;
   logout: () => void;
   refreshUser: () => Promise<void>;
 }
@@ -17,8 +18,12 @@ function readInitialAuth(): { user: User | null; token: string | null } {
   try {
     const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
     const rawUser = localStorage.getItem(STORAGE_KEYS.USER);
-    if (token && rawUser) {
+    if (token && rawUser && !token.startsWith('demo-jwt-')) {
       return { token, user: JSON.parse(rawUser) as User };
+    }
+    if (token?.startsWith('demo-jwt-')) {
+      localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
+      localStorage.removeItem(STORAGE_KEYS.USER);
     }
   } catch {
     // Ignore storage parse failure
@@ -78,11 +83,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [persistSession],
   );
 
-  const loginDemoEmail = useCallback(
-    async (email: string) => {
+  const loginWithEmail = useCallback(
+    async (payload: { email: string; fullName?: string; phoneNumber?: string }) => {
       setIsLoading(true);
       try {
-        const res = await authService.loginDemoByEmail(email);
+        const res = await authService.loginWithSchoolEmail(payload);
         return persistSession(res);
       } finally {
         setIsLoading(false);
@@ -91,6 +96,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [persistSession],
   );
 
+  const updateProfile = useCallback(async (payload: { fullName?: string; phoneNumber?: string }) => {
+    const updated = await authService.updateProfile(payload);
+    localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(updated));
+    setUser(updated);
+    return updated;
+  }, []);
+
   const value: AuthContextValue = {
     user,
     token,
@@ -98,7 +110,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isLoading,
     isAdmin: isAdminRole(user?.role),
     loginWithGoogle,
-    loginDemoEmail,
+    loginWithEmail,
+    updateProfile,
     logout,
     refreshUser,
   };

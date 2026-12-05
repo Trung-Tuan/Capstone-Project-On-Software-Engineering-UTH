@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ROUTES, UPLOAD_CONSTRAINTS, isAdminRole } from '@constants/index';
 import { useAuth } from '@contexts/AuthContext';
@@ -12,7 +12,7 @@ import {
   ShieldCheckIcon,
   UploadIcon,
 } from '@components/ui/Icons/Icons';
-import type { ImageUploadResponse, ItemType } from '@/types';
+import type { CategoryInfo, ImageUploadResponse, ItemType, LocationInfo } from '@/types';
 import styles from './PostNewPage.module.css';
 
 interface FormErrors {
@@ -37,8 +37,27 @@ export default function PostNewPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const categories = catalogService.getCategories();
-  const locations = catalogService.getLocations();
+  const [categories, setCategories] = useState<CategoryInfo[]>([]);
+  const [locations, setLocations] = useState<LocationInfo[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([catalogService.getCategories(), catalogService.getLocations()])
+      .then(([cats, locs]) => {
+        if (active) {
+          setCategories(cats);
+          setLocations(locs);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          showToast((err as { message?: string })?.message || 'Không thể tải danh mục và địa điểm từ máy chủ', 'error');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
 
   const initialType: ItemType = searchParams.get('type') === 'FOUND' ? 'FOUND' : 'LOST';
 
@@ -152,19 +171,16 @@ export default function PostNewPage() {
 
     setSubmitting(true);
     try {
-      const created = await postService.createPost(
-        {
-          title: title.trim(),
-          itemType,
-          categoryId: Number(categoryId),
-          locationId: Number(locationId),
-          incidentDate: incidentDate.length === 16 ? `${incidentDate}:00` : incidentDate,
-          description: description.trim(),
-          imageUrls: uploadedImages.map((i) => i.imageUrl),
-          handoverBy: isStaffAdmin && itemType === 'FOUND' ? handoverBy.trim() : undefined,
-        },
-        user,
-      );
+      const created = await postService.createPost({
+        title: title.trim(),
+        itemType,
+        categoryId: Number(categoryId),
+        locationId: Number(locationId),
+        incidentDate: incidentDate.length === 16 ? `${incidentDate}:00` : incidentDate,
+        description: description.trim(),
+        imageUrls: uploadedImages.map((i) => i.imageUrl),
+        handoverBy: isStaffAdmin && itemType === 'FOUND' ? handoverBy.trim() : undefined,
+      });
 
       const statusMsg =
         created.status === 'APPROVED'

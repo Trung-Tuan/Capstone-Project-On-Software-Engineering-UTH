@@ -87,20 +87,25 @@ export default function AdminPostsPage() {
   };
 
   useEffect(() => {
-    loadPosts();
-    const cats = catalogService.getCategories();
-    const locs = catalogService.getLocations();
-    setCategories(cats);
-    setLocations(locs);
-    if (cats.length > 0) setStCategoryId(cats[0].categoryId);
-    const securityOffice = locs.find(
-      (l) =>
-        l.roomZone.toLowerCase().includes('bảo vệ') ||
-        l.roomZone.toLowerCase().includes('ctsv') ||
-        l.roomZone.toLowerCase().includes('đoàn'),
-    );
-    if (securityOffice) setStLocationId(securityOffice.locationId);
-    else if (locs.length > 0) setStLocationId(locs[0].locationId);
+    void loadPosts();
+    Promise.all([catalogService.getCategories(), catalogService.getLocations()])
+      .then(([cats, locs]) => {
+        setCategories(cats);
+        setLocations(locs);
+        if (cats.length > 0) setStCategoryId(cats[0].categoryId);
+        const securityOffice = locs.find(
+          (l) =>
+            l.roomZone.toLowerCase().includes('bảo vệ') ||
+            l.roomZone.toLowerCase().includes('ctsv') ||
+            l.roomZone.toLowerCase().includes('đoàn'),
+        );
+        if (securityOffice) setStLocationId(securityOffice.locationId);
+        else if (locs.length > 0) setStLocationId(locs[0].locationId);
+      })
+      .catch((err) => {
+        showToast((err as { message?: string })?.message || 'Không thể tải danh mục/địa điểm từ CSDL', 'error');
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const counts = useMemo(
@@ -136,7 +141,7 @@ export default function AdminPostsPage() {
     if (!user) return;
     setSubmittingAction(true);
     try {
-      await adminService.moderatePost(post.postId, 'APPROVED', undefined, user);
+      await adminService.moderatePost(post.postId, 'APPROVED');
       showToast(`Đã duyệt hiển thị bài đăng #${post.postId}`, 'success');
       await loadPosts();
     } catch (err) {
@@ -161,7 +166,7 @@ export default function AdminPostsPage() {
     }
     setSubmittingAction(true);
     try {
-      await adminService.moderatePost(rejectTarget.postId, 'REJECTED', rejectReason.trim(), user);
+      await adminService.moderatePost(rejectTarget.postId, 'REJECTED', rejectReason.trim());
       showToast(`Đã từ chối bài đăng #${rejectTarget.postId}`, 'warning');
       setRejectTarget(null);
       await loadPosts();
@@ -220,19 +225,16 @@ export default function AdminPostsPage() {
     setSubmittingAction(true);
     setStError('');
     try {
-      const created = await postService.createPost(
-        {
-          title: stTitle.trim(),
-          itemType: 'FOUND',
-          categoryId: stCategoryId,
-          locationId: stLocationId,
-          incidentDate: `${stDate}T09:00:00`,
-          description: stDescription.trim(),
-          handoverBy: stHandoverBy.trim(),
-          imageUrls: stImages,
-        },
-        user,
-      );
+      const created = await postService.createPost({
+        title: stTitle.trim(),
+        itemType: 'FOUND',
+        categoryId: stCategoryId,
+        locationId: stLocationId,
+        incidentDate: `${stDate}T09:00:00`,
+        description: stDescription.trim(),
+        handoverBy: stHandoverBy.trim(),
+        imageUrls: stImages,
+      });
       showToast(`Đã đăng tin lưu kho ${created.handoverCode || `#${created.postId}`} (Tự động duyệt)`, 'success');
       setStorageOpen(false);
       resetStorageForm();

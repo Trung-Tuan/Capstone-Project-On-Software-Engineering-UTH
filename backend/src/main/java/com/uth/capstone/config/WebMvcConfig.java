@@ -46,6 +46,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
         registry.addResourceHandler("/uploads/**")
                 .addResourceLocations(resourceLocation);
+
+        registry.addResourceHandler("/seed-images/**")
+                .addResourceLocations("classpath:/static/seed-images/");
     }
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { PAGINATION, ROUTES } from '@constants/index';
+import { CAMPUSES, PAGINATION, ROUTES } from '@constants/index';
 import { useAuth } from '@contexts/AuthContext';
 import { catalogService, postService } from '@services/clfsService';
 import FilterSidebar, { FilterTrigger } from '@components/common/FilterSidebar/FilterSidebar';
@@ -25,6 +25,7 @@ function parseFiltersFromParams(sp: URLSearchParams): PostFilters {
     status,
     categoryId: catRaw ? Number(catRaw) : undefined,
     locationId: locRaw ? Number(locRaw) : undefined,
+    buildingName: sp.get('buildingName') || undefined,
     fromDate: sp.get('fromDate') || undefined,
     toDate: sp.get('toDate') || undefined,
     sortBy: sortRaw,
@@ -92,6 +93,7 @@ export default function PostsPage() {
     if (next.status) sp.set('status', next.status);
     if (next.categoryId) sp.set('categoryId', String(next.categoryId));
     if (next.locationId) sp.set('locationId', String(next.locationId));
+    if (next.buildingName) sp.set('buildingName', next.buildingName);
     if (next.fromDate) sp.set('fromDate', next.fromDate);
     if (next.toDate) sp.set('toDate', next.toDate);
     if (next.sortBy) sp.set('sortBy', next.sortBy);
@@ -107,7 +109,7 @@ export default function PostsPage() {
   const activeFilterCount = [
     filters.status,
     filters.categoryId,
-    filters.locationId,
+    filters.locationId || filters.buildingName,
     filters.fromDate,
     filters.toDate,
   ].filter(Boolean).length;
@@ -145,6 +147,12 @@ export default function PostsPage() {
     activeChips.push({
       label: `Vị trí: ${l ? `${l.buildingName} — ${l.roomZone}` : filters.locationId}`,
       onRemove: () => updateParams({ ...filters, locationId: undefined, page: 0 }),
+    });
+  } else if (filters.buildingName) {
+    const campus = CAMPUSES.find((c) => c.code === filters.buildingName);
+    activeChips.push({
+      label: campus ? `Cơ sở: ${campus.code} (${campus.name})` : `Khu vực: ${filters.buildingName}`,
+      onRemove: () => updateParams({ ...filters, buildingName: undefined, page: 0 }),
     });
   }
   if (filters.fromDate || filters.toDate) {
@@ -185,7 +193,7 @@ export default function PostsPage() {
             type="search"
             maxLength={100}
             className={styles.searchInput}
-            placeholder="Tìm theo từ khóa (vd: AirPods, ví da, chìa khóa, A201)..."
+            placeholder="Tìm theo từ khóa (vd: AirPods, ví da, thẻ giữ xe, B101)..."
             value={keywordInput}
             onChange={(e) => setKeywordInput(e.target.value)}
             onKeyDown={(e) => {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { CAMPUSES } from '@constants/index';
 import { catalogService } from '@services/clfsService';
 import { CloseIcon, FilterIcon, SearchIcon } from '@components/ui/Icons/Icons';
 import type { PostFilterStatus, PostFilters } from '@/types';
@@ -39,27 +40,65 @@ export default function FilterSidebar({
 
   const todayStr = new Date().toISOString().slice(0, 10);
 
-  const groupedLocations = useMemo(() => {
-    const q = locSearch.trim().toLowerCase();
-    const filtered = q
-      ? locations.filter((l) =>
-          `${l.buildingName} ${l.floor ?? ''} ${l.roomZone}`.toLowerCase().includes(q),
-        )
-      : locations;
+  const selectedCampus = useMemo(() => {
+    if (local.locationId) {
+      const loc = locations.find((l) => l.locationId === local.locationId);
+      const match = CAMPUSES.find((c) => loc?.buildingName.startsWith(c.code));
+      return match?.code ?? '';
+    }
+    if (local.buildingName) {
+      const match = CAMPUSES.find((c) => local.buildingName?.startsWith(c.code));
+      return match?.code ?? '';
+    }
+    return '';
+  }, [local.locationId, local.buildingName, locations]);
 
+  const availableBuildings = useMemo(() => {
+    const set = new Set<string>();
+    locations.forEach((loc) => {
+      if (!selectedCampus || loc.buildingName.startsWith(selectedCampus)) {
+        set.add(loc.buildingName);
+      }
+    });
+    return Array.from(set);
+  }, [locations, selectedCampus]);
+
+  const selectedBuilding = useMemo(() => {
+    if (local.locationId) {
+      return locations.find((l) => l.locationId === local.locationId)?.buildingName ?? '';
+    }
+    if (local.buildingName && availableBuildings.includes(local.buildingName)) {
+      return local.buildingName;
+    }
+    return '';
+  }, [local.locationId, local.buildingName, locations, availableBuildings]);
+
+  const filteredLocations = useMemo(() => {
+    const q = locSearch.trim().toLowerCase();
+    return locations.filter((l) => {
+      if (selectedCampus && !l.buildingName.startsWith(selectedCampus)) return false;
+      if (selectedBuilding && l.buildingName !== selectedBuilding) return false;
+      if (q && !`${l.buildingName} ${l.floor ?? ''} ${l.roomZone}`.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [locations, selectedCampus, selectedBuilding, locSearch]);
+
+  const groupedLocations = useMemo(() => {
     const groups = new Map<string, typeof locations>();
-    filtered.forEach((loc) => {
+    filteredLocations.forEach((loc) => {
       const arr = groups.get(loc.buildingName) ?? [];
       arr.push(loc);
       groups.set(loc.buildingName, arr);
     });
     return Array.from(groups.entries());
-  }, [locations, locSearch]);
+  }, [filteredLocations]);
 
   const activeCount = [
     local.status,
     local.categoryId,
-    local.locationId,
+    local.locationId || local.buildingName,
     local.fromDate,
     local.toDate,
   ].filter(Boolean).length;
@@ -137,7 +176,7 @@ export default function FilterSidebar({
           </div>
         </fieldset>
 
-        {/* Tiêu chí 2: Danh mục đồ vật (6 danh mục chuẩn) */}
+        {/* Tiêu chí 2: Danh mục đồ vật (8 danh mục chuẩn) */}
         <div className={styles.section}>
           <label htmlFor="filter-category" className={styles.legend}>
             2. Danh mục đồ vật
@@ -162,17 +201,62 @@ export default function FilterSidebar({
           </select>
         </div>
 
-        {/* Tiêu chí 3: Khu vực / Tòa nhà UTH (Searchable 61 vị trí) */}
+        {/* Tiêu chí 3: Cơ sở / Tòa nhà & Phòng học UTH */}
         <div className={styles.section}>
-          <label htmlFor="filter-location" className={styles.legend}>
-            3. Khu vực / Tòa nhà UTH
+          <label htmlFor="filter-campus" className={styles.legend}>
+            3. Cơ sở / Tòa nhà &amp; Phòng học
           </label>
+
+          <select
+            id="filter-campus"
+            className="form-select"
+            aria-label="Chọn cơ sở UTH"
+            value={selectedCampus}
+            onChange={(e) => {
+              const campusCode = e.target.value || undefined;
+              applyImmediate({
+                ...local,
+                buildingName: campusCode,
+                locationId: undefined,
+              });
+            }}
+          >
+            <option value="">Tất cả cơ sở ({CAMPUSES.length})</option>
+            {CAMPUSES.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.code} — {c.name} ({c.address})
+              </option>
+            ))}
+          </select>
+
+          <select
+            id="filter-building"
+            className="form-select"
+            aria-label="Chọn tòa nhà / khu vực"
+            value={selectedBuilding}
+            onChange={(e) => {
+              const bName = e.target.value || undefined;
+              applyImmediate({
+                ...local,
+                buildingName: bName ?? (selectedCampus || undefined),
+                locationId: undefined,
+              });
+            }}
+          >
+            <option value="">Tất cả tòa nhà ({availableBuildings.length})</option>
+            {availableBuildings.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+
           <div className={styles.locSearchBox}>
             <SearchIcon size={15} className={styles.locSearchIcon} />
             <input
               type="search"
               className={styles.locSearchInput}
-              placeholder="Lọc nhanh tòa nhà, phòng (vd: A201, Thư viện)..."
+              placeholder="Lọc nhanh phòng, tầng (vd: B101, C305, Thư viện)..."
               value={locSearch}
               onChange={(e) => setLocSearch(e.target.value)}
               aria-label="Tìm nhanh địa điểm trong trường UTH"
@@ -181,15 +265,22 @@ export default function FilterSidebar({
           <select
             id="filter-location"
             className="form-select"
+            aria-label="Chọn phòng học hoặc khu vực cụ thể"
             value={local.locationId ?? ''}
-            onChange={(e) =>
+            onChange={(e) => {
+              const locId = e.target.value ? Number(e.target.value) : undefined;
               applyImmediate({
                 ...local,
-                locationId: e.target.value ? Number(e.target.value) : undefined,
-              })
-            }
+                locationId: locId,
+                buildingName: locId
+                  ? undefined
+                  : selectedBuilding || selectedCampus || undefined,
+              });
+            }}
           >
-            <option value="">Tất cả khu vực ({locations.length} vị trí)</option>
+            <option value="">
+              Tất cả phòng / vị trí ({filteredLocations.length})
+            </option>
             {groupedLocations.map(([building, items]) => (
               <optgroup key={building} label={building}>
                 {items.map((loc) => (

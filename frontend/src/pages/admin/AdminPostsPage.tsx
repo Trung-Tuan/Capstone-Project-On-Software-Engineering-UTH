@@ -95,6 +95,7 @@ export default function AdminPostsPage() {
     if (cats.length > 0) setStCategoryId(cats[0].categoryId);
     const securityOffice = locs.find(
       (l) =>
+        l.roomZone.toLowerCase().includes('khu tiếp sinh viên') ||
         l.roomZone.toLowerCase().includes('bảo vệ') ||
         l.roomZone.toLowerCase().includes('ctsv') ||
         l.roomZone.toLowerCase().includes('đoàn'),

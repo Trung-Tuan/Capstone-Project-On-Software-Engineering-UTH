@@ -20,7 +20,7 @@ const PROCESS_STEPS = [
   {
     step: '01',
     title: 'Khai báo nhanh (< 2 phút)',
-    desc: 'Đăng nhập @ut.edu.vn, chọn sẵn 6 danh mục & 61 vị trí UTH, tải tối đa 3 ảnh tự động nén.',
+    desc: 'Đăng nhập @ut.edu.vn, chọn sẵn danh mục & vị trí 3 cơ sở UTH, tải tối đa 3 ảnh tự động nén.',
   },
   {
     step: '02',
@@ -43,6 +43,7 @@ export default function HomePage() {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const categories = catalogService.getCategories();
+  const locations = catalogService.getLocations();
 
   const [keyword, setKeyword] = useState('');
   const [recentPosts, setRecentPosts] = useState<Post[]>([]);
@@ -117,7 +118,7 @@ export default function HomePage() {
                   type="search"
                   maxLength={100}
                   className={styles.searchInput}
-                  placeholder="Nhập tên đồ vật, mô tả hoặc phòng học (vd: AirPods, ví da, A201)..."
+                  placeholder="Nhập tên đồ vật, mô tả hoặc phòng học (vd: AirPods, ví da, B101)..."
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
                 />
@@ -168,20 +169,20 @@ export default function HomePage() {
               <span className={styles.statHint}>Bàn giao thành công</span>
             </div>
             <div className={styles.statCard}>
-              <span className="badge badge-teal">Khuôn viên UTH</span>
-              <strong className={`${styles.statNumber} tabular-nums`}>61</strong>
-              <span className={styles.statHint}>Vị trí Tòa nhà &amp; Phòng học</span>
+              <span className="badge badge-teal">3 cơ sở • 12 tòa nhà</span>
+              <strong className={`${styles.statNumber} tabular-nums`}>{locations.length}</strong>
+              <span className={styles.statHint}>360 phòng học &amp; 11 khu tiện ích</span>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ── 6 Categories Quick Filter ── */}
+      {/* ── 8 Categories Quick Filter ── */}
       <section className={`container ${styles.section}`} aria-labelledby="categories-heading">
         <div className={styles.sectionHeader}>
           <div>
             <h2 id="categories-heading" className={styles.sectionTitle}>Tra cứu nhanh theo Danh mục</h2>
-            <p className={styles.sectionSub}>6 nhóm đồ vật chuẩn theo hệ thống UTH</p>
+            <p className={styles.sectionSub}>{categories.length} nhóm đồ vật chuẩn theo hệ thống UTH</p>
           </div>
           <Link to={ROUTES.POSTS} className={styles.sectionLink}>
             Mở bộ lọc đầy đủ <ArrowRightIcon size={16} />

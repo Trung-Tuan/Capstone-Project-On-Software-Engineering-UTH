@@ -165,6 +165,19 @@ export function CategoryIcon({ icon, size = 18 }: { icon?: string | null; size?:
           <path d="M9 6V4.5a3 3 0 0 1 6 0V6M8 14h8" />
         </IconBase>
       );
+    case 'parking':
+      return (
+        <IconBase size={size}>
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="M9.5 15V9h3.2a2.1 2.1 0 0 1 0 4.2H9.5" />
+        </IconBase>
+      );
+    case 'clothing':
+      return (
+        <IconBase size={size}>
+          <path d="M6.5 4.5 9 3a3 3 0 0 0 6 0l2.5 1.5L21 8l-2.5 3.5L16 10v10H8V10l-2.5 1.5L3 8l3.5-3.5Z" />
+        </IconBase>
+      );
     default:
       return <TagIcon size={size} />;
   }

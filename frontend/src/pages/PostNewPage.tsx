@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { ROUTES, UPLOAD_CONSTRAINTS, isAdminRole } from '@constants/index';
+import { CAMPUSES, ROUTES, UPLOAD_CONSTRAINTS, isAdminRole } from '@constants/index';
 import { useAuth } from '@contexts/AuthContext';
 import { useToast } from '@contexts/ToastContext';
 import { catalogService, imageService, postService } from '@services/clfsService';
@@ -45,6 +45,7 @@ export default function PostNewPage() {
   const [itemType, setItemType] = useState<ItemType>(initialType);
   const [title, setTitle] = useState('');
   const [categoryId, setCategoryId] = useState<string>('');
+  const [campusFilter, setCampusFilter] = useState<string>('');
   const [locationId, setLocationId] = useState<string>('');
   const [locSearch, setLocSearch] = useState('');
   const [incidentDate, setIncidentDate] = useState(getLocalDateTimeMax());
@@ -59,11 +60,13 @@ export default function PostNewPage() {
 
   const groupedLocations = useMemo(() => {
     const q = locSearch.trim().toLowerCase();
-    const filtered = q
-      ? locations.filter((l) =>
-          `${l.buildingName} ${l.floor ?? ''} ${l.roomZone}`.toLowerCase().includes(q),
-        )
-      : locations;
+    const filtered = locations.filter((l) => {
+      if (campusFilter && !l.buildingName.startsWith(campusFilter)) return false;
+      if (q && !`${l.buildingName} ${l.floor ?? ''} ${l.roomZone}`.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
     const map = new Map<string, typeof locations>();
     filtered.forEach((loc) => {
       const arr = map.get(loc.buildingName) ?? [];
@@ -71,7 +74,7 @@ export default function PostNewPage() {
       map.set(loc.buildingName, arr);
     });
     return Array.from(map.entries());
-  }, [locations, locSearch]);
+  }, [locations, campusFilter, locSearch]);
 
   if (!isAuthenticated || !user) {
     return <Navigate to={ROUTES.LOGIN} replace />;
@@ -304,8 +307,8 @@ export default function PostNewPage() {
             aria-describedby={errors.title ? 'post-title-err' : 'post-title-hint'}
             placeholder={
               itemType === 'LOST'
-                ? 'Ví dụ: Làm rơi ví da nâu gần Căn tin Chính CS1'
-                : 'Ví dụ: Nhặt được tai nghe AirPods Pro tại Phòng A201'
+                ? 'Ví dụ: Làm rơi ví da nâu gần Nhà ăn Võ Oanh'
+                : 'Ví dụ: Nhặt được tai nghe AirPods Pro tại Phòng B101'
             }
             value={title}
             onChange={(e) => {
@@ -336,7 +339,7 @@ export default function PostNewPage() {
                 clearFieldError('categoryId');
               }}
             >
-              <option value="">-- Chọn danh mục (6 nhóm chuẩn) --</option>
+              <option value="">-- Chọn danh mục ({categories.length} nhóm chuẩn) --</option>
               {categories.map((cat) => (
                 <option key={cat.categoryId} value={cat.categoryId}>
                   {cat.categoryName}
@@ -368,19 +371,39 @@ export default function PostNewPage() {
           </div>
         </div>
 
-        {/* Searchable 61 UTH Campus Locations */}
+        {/* Searchable UTH Campus Locations */}
         <div className="form-field">
           <label htmlFor="post-location" className="form-label">
-            Địa điểm trong trường UTH (61 vị trí chuẩn) <span className="form-required">*</span>
+            Địa điểm trong trường UTH ({locations.length} vị trí chuẩn) <span className="form-required">*</span>
           </label>
-          <input
-            type="search"
-            className="form-input"
-            placeholder="Gõ nhanh để lọc danh sách vị trí (vd: A201, Thư viện, Bãi xe, CS2)..."
-            value={locSearch}
-            onChange={(e) => setLocSearch(e.target.value)}
-            aria-label="Lọc nhanh danh sách 61 địa điểm UTH"
-          />
+          <div className={styles.twoCol}>
+            <select
+              id="post-campus-filter"
+              className="form-select"
+              aria-label="Lọc theo cơ sở UTH"
+              value={campusFilter}
+              onChange={(e) => {
+                setCampusFilter(e.target.value);
+                setLocationId('');
+              }}
+            >
+              <option value="">Tất cả cơ sở ({CAMPUSES.length})</option>
+              {CAMPUSES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} — {c.name} ({c.address})
+                </option>
+              ))}
+            </select>
+
+            <input
+              type="search"
+              className="form-input"
+              placeholder="Gõ nhanh để lọc phòng/tòa (vd: B101, F, Thư viện, Tô Ký)..."
+              value={locSearch}
+              onChange={(e) => setLocSearch(e.target.value)}
+              aria-label="Lọc nhanh danh sách địa điểm UTH"
+            />
+          </div>
           <select
             id="post-location"
             name="locationId"

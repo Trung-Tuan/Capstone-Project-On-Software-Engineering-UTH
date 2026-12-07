@@ -28,7 +28,7 @@ export interface AuthState {
   isLoading: boolean;
 }
 
-// ── Catalog Types (6 Categories & 61 UTH Locations) ──────
+// ── Catalog Types (8 Categories & 3-Campus UTH Locations) ─
 export interface CategoryInfo {
   categoryId: number;
   categoryName: string;

@@ -200,7 +200,7 @@ export const authService = {
   },
 };
 
-// ── 2. CATALOG SERVICE (6 Categories & 61 UTH Locations) ─
+// ── 2. CATALOG SERVICE (8 Categories & UTH 3-Campus Locations) ─
 export const catalogService = {
   getCategories(): CategoryInfo[] {
     return getDemoCategories();
@@ -949,14 +949,30 @@ export const adminService = {
     });
 
     // Enrich with realistic baseline campus hotspot metrics so the dashboard is informative immediately
-    const baselineHotspots: HotspotItem[] = [
-      { locationId: 43, buildingName: 'Khu vực Chung CS1', roomZone: 'Căn tin Chính', lostCount: 28, returnedCount: 21 },
-      { locationId: 41, buildingName: 'Thư viện Trung tâm', roomZone: 'Khu vực Tự học Tầng 2', lostCount: 24, returnedCount: 19 },
-      { locationId: 45, buildingName: 'Khu vực Chung CS1', roomZone: 'Bãi giữ xe Sinh viên Khu A', lostCount: 21, returnedCount: 12 },
-      { locationId: 6,  buildingName: 'Tòa nhà A', roomZone: 'Phòng A201', lostCount: 17, returnedCount: 14 },
-      { locationId: 24, buildingName: 'Tòa nhà B', roomZone: 'Phòng Lab Máy tính B305', lostCount: 14, returnedCount: 11 },
-      { locationId: 49, buildingName: 'Khu vực Chung CS1', roomZone: 'Sân bóng rổ & Sân thể thao', lostCount: 11, returnedCount: 7 },
+    const findSpotLoc = (buildingSubstr: string, roomZone: string) =>
+      DEFAULT_LOCATIONS.find(
+        (l) => l.buildingName.includes(buildingSubstr) && l.roomZone === roomZone,
+      ) ?? DEFAULT_LOCATIONS[0];
+
+    const spotSeeds: Array<{ buildingSubstr: string; roomZone: string; lostCount: number; returnedCount: number }> = [
+      { buildingSubstr: 'UTH-01 (Võ Oanh) • Khu tiện ích', roomZone: 'Nhà ăn', lostCount: 28, returnedCount: 21 },
+      { buildingSubstr: 'UTH-01 (Võ Oanh) • Khu tiện ích', roomZone: 'Thư viện', lostCount: 24, returnedCount: 19 },
+      { buildingSubstr: 'UTH-01 (Võ Oanh) • Khu tiện ích', roomZone: 'Bãi giữ xe', lostCount: 21, returnedCount: 12 },
+      { buildingSubstr: 'UTH-01 (Võ Oanh) • Tòa A', roomZone: 'Sảnh chung Tòa A', lostCount: 17, returnedCount: 14 },
+      { buildingSubstr: 'UTH-01 (Võ Oanh) • Tòa B', roomZone: 'Phòng B205', lostCount: 14, returnedCount: 11 },
+      { buildingSubstr: 'UTH-03 (Tô Ký) • Khu tiện ích', roomZone: 'Sân thể thao', lostCount: 11, returnedCount: 7 },
     ];
+
+    const baselineHotspots: HotspotItem[] = spotSeeds.map((seed) => {
+      const l = findSpotLoc(seed.buildingSubstr, seed.roomZone);
+      return {
+        locationId: l.locationId,
+        buildingName: l.buildingName,
+        roomZone: l.roomZone,
+        lostCount: seed.lostCount,
+        returnedCount: seed.returnedCount,
+      };
+    });
 
     const hotspots = baselineHotspots
       .map((item) => {

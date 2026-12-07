@@ -28,6 +28,8 @@ const CATEGORY_ICON_OPTIONS = [
   { value: 'wallet', label: 'Ví tiền' },
   { value: 'keys', label: 'Chìa khóa' },
   { value: 'bag', label: 'Balo / Túi xách' },
+  { value: 'parking', label: 'Thẻ giữ xe' },
+  { value: 'clothing', label: 'Áo Quần' },
   { value: 'other', label: 'Đồ vật khác' },
 ];
 
@@ -465,7 +467,7 @@ export default function AdminUsersPage() {
                 id="admin-loc-search"
                 type="search"
                 className={`form-input ${styles.searchInput}`}
-                placeholder="Lọc nhanh theo Tòa nhà A/B/C/E, Thư viện, Căn tin, Phòng..."
+                placeholder="Lọc nhanh theo UTH-01/02/03, Tòa A-L, Thư viện, Nhà ăn, KTX..."
                 value={locSearch}
                 onChange={(e) => setLocSearch(e.target.value)}
               />
@@ -646,7 +648,7 @@ export default function AdminUsersPage() {
               className="form-input"
               value={locBuilding}
               onChange={(e) => setLocBuilding(e.target.value)}
-              placeholder="VD: Tòa nhà A, Cơ sở 3 (Quận 12)..."
+              placeholder="VD: UTH-01 (Võ Oanh) • Tòa A, UTH-03 (Tô Ký) • Tòa J..."
             />
           </div>
 
@@ -674,7 +676,7 @@ export default function AdminUsersPage() {
               className="form-input"
               value={locRoom}
               onChange={(e) => setLocRoom(e.target.value)}
-              placeholder="VD: Phòng A204, Hội trường lớn..."
+              placeholder="VD: Phòng B101, Sảnh chung Tòa A, Nhà ăn..."
             />
           </div>
         </form>

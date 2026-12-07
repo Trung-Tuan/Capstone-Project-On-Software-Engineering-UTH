@@ -1,33 +1,22 @@
-import { useState, useEffect, useRef, type FormEvent } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { useAuth } from '@hooks/useAuth';
-import { GOOGLE_CLIENT_ID, ROUTES } from '@constants/index';
-import LoadingSpinner from '@components/ui/LoadingSpinner/LoadingSpinner';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { GOOGLE_CLIENT_ID, ROLE_LABELS, ROUTES, isAdminRole } from '@constants/index';
+import { useAuth } from '@contexts/AuthContext';
+import { useToast } from '@contexts/ToastContext';
+import { authService } from '@services/clfsService';
+import { AlertTriangleIcon, GoogleIcon, LockIcon, ShieldCheckIcon } from '@components/ui/Icons/Icons';
 import styles from './LoginPage.module.css';
 
 declare global {
   interface Window {
     google?: {
-      accounts: {
-        id: {
-          initialize: (config: {
+      accounts?: {
+        id?: {
+          initialize: (cfg: {
             client_id: string;
-            callback: (response: { credential: string }) => void;
-            auto_select?: boolean;
+            callback: (res: { credential?: string }) => void;
           }) => void;
-          renderButton: (
-            parent: HTMLElement,
-            options: {
-              type?: 'standard' | 'icon';
-              theme?: 'outline' | 'filled_blue' | 'filled_black';
-              size?: 'large' | 'medium' | 'small';
-              text?: string;
-              shape?: 'rectangular' | 'pill' | 'circle' | 'square';
-              logo_alignment?: 'left' | 'center';
-              width?: string | number;
-            }
-          ) => void;
-          prompt?: () => void;
+          renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
         };
       };
     };
@@ -35,150 +24,153 @@ declare global {
 }
 
 export default function LoginPage() {
-  const { loginWithGoogle, isAuthenticated } = useAuth();
+  const { loginWithGoogle, loginDemoEmail, isLoading } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
-  const location = useLocation();
 
-  const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [manualToken, setManualToken] = useState('');
+  const [emailInput, setEmailInput] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
   const googleBtnRef = useRef<HTMLDivElement>(null);
 
-  const from = (location.state as { from?: { pathname: string } })?.from?.pathname || ROUTES.HOME;
+  const demoAccounts = authService.getDemoAccounts();
 
   useEffect(() => {
-    if (isAuthenticated) {
-      navigate(from, { replace: true });
+    if (!GOOGLE_CLIENT_ID || !googleBtnRef.current || !window.google?.accounts?.id) return;
+    window.google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: async (res) => {
+        if (!res.credential) return;
+        setErrorMsg('');
+        try {
+          const user = await loginWithGoogle(res.credential);
+          showToast(`Chào mừng ${user.fullName} đã đăng nhập!`, 'success');
+          navigate(isAdminRole(user.role) ? ROUTES.ADMIN : ROUTES.HOME);
+        } catch (err) {
+          setErrorMsg((err as { message?: string })?.message || 'Đăng nhập Google thất bại');
+        }
+      },
+    });
+    window.google.accounts.id.renderButton(googleBtnRef.current, {
+      theme: 'outline',
+      size: 'large',
+      width: '100%',
+      text: 'signin_with',
+    });
+  }, [loginWithGoogle, navigate, showToast]);
+
+  const handleEmailSignIn = async (email: string) => {
+    setErrorMsg('');
+    if (!email.trim()) {
+      setErrorMsg('Vui lòng nhập địa chỉ email trường (@ut.edu.vn hoặc @uth.edu.vn)');
+      return;
     }
-  }, [isAuthenticated, navigate, from]);
-
-  // Load Google Identity Services Script
-  useEffect(() => {
-    if (!GOOGLE_CLIENT_ID) return;
-
-    const handleCredentialResponse = async (response: { credential: string }) => {
-      try {
-        setLoading(true);
-        setErrorMsg(null);
-        await loginWithGoogle(response.credential);
-        navigate(from, { replace: true });
-      } catch (err: unknown) {
-        const error = err as { response?: { data?: { message?: string } }; message?: string };
-        const msg = error.response?.data?.message || error.message || 'Đăng nhập Google thất bại. Vui lòng thử lại!';
-        setErrorMsg(msg);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    const scriptId = 'google-gsi-client';
-    let script = document.getElementById(scriptId) as HTMLScriptElement | null;
-
-    const initGoogle = () => {
-      if (window.google?.accounts?.id && googleBtnRef.current) {
-        window.google.accounts.id.initialize({
-          client_id: GOOGLE_CLIENT_ID,
-          callback: handleCredentialResponse,
-        });
-        googleBtnRef.current.innerHTML = '';
-        window.google.accounts.id.renderButton(googleBtnRef.current, {
-          theme: 'outline',
-          size: 'large',
-          text: 'signin_with',
-          shape: 'rectangular',
-          width: 320,
-        });
-      }
-    };
-
-    if (!script) {
-      script = document.createElement('script');
-      script.id = scriptId;
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.defer = true;
-      script.onload = initGoogle;
-      document.body.appendChild(script);
-    } else {
-      initGoogle();
-    }
-  }, [loginWithGoogle, navigate, from]);
-
-  const handleManualSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!manualToken.trim()) return;
-
     try {
-      setLoading(true);
-      setErrorMsg(null);
-      await loginWithGoogle(manualToken.trim());
-      navigate(from, { replace: true });
-    } catch (err: unknown) {
-      const error = err as { response?: { data?: { message?: string } }; message?: string };
-      const msg = error.response?.data?.message || error.message || 'Đăng nhập thất bại. Token không hợp lệ!';
-      setErrorMsg(msg);
-    } finally {
-      setLoading(false);
+      const user = await loginDemoEmail(email);
+      showToast(`Đăng nhập thành công (${ROLE_LABELS[user.role]})`, 'success', user.fullName);
+      navigate(isAdminRole(user.role) ? ROUTES.ADMIN : ROUTES.HOME);
+    } catch (err) {
+      setErrorMsg((err as { message?: string })?.message || 'Không thể đăng nhập');
     }
   };
 
   return (
-    <div className={styles.container}>
-      <div className={styles.header}>
-        <h1 className={styles.title}>Đăng nhập</h1>
+    <div className={styles.wrap}>
+      <div className={styles.headingBlock}>
+        <h1 className={styles.title}>Đăng nhập Google Trường UTH</h1>
         <p className={styles.subtitle}>
-          Sử dụng tài khoản Google trường UTH (@uth.edu.vn) để truy cập hệ thống
+          Bắt buộc sử dụng tài khoản <strong className="mono">@ut.edu.vn</strong> hoặc{' '}
+          <strong className="mono">@uth.edu.vn</strong>. Hệ thống tự động trích xuất Mã số sinh viên (MSSV) khi đăng nhập lần đầu.
         </p>
       </div>
 
       {errorMsg && (
-        <div className={styles.errorBanner} role="alert">
-          <span aria-hidden="true">⚠️</span>
-          <span>{errorMsg}</span>
+        <div className="error-summary" role="alert">
+          <div className={styles.errorRow}>
+            <AlertTriangleIcon size={18} />
+            <span>{errorMsg}</span>
+          </div>
         </div>
       )}
 
-      {loading && (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-4)' }}>
-          <LoadingSpinner />
-        </div>
-      )}
+      {/* Official Google Identity Services Button (when VITE_GOOGLE_CLIENT_ID configured) */}
+      {GOOGLE_CLIENT_ID ? (
+        <div ref={googleBtnRef} className={styles.googleSdkMount} />
+      ) : (
+        <form
+          className={styles.form}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleEmailSignIn(emailInput);
+          }}
+        >
+          <div className="form-field">
+            <label htmlFor="login-school-email" className="form-label">
+              Email trường học <span className="form-required">*</span>
+            </label>
+            <input
+              id="login-school-email"
+              type="email"
+              required
+              autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="form-input"
+              placeholder="2251120001@ut.edu.vn"
+              value={emailInput}
+              onChange={(e) => {
+                setEmailInput(e.target.value);
+                if (errorMsg) setErrorMsg('');
+              }}
+            />
+            <span className="form-hint">
+              Thử nhập <code>@gmail.com</code> để kiểm tra quy tắc chặn email ngoài trường (HTTP 403 • Mã 1009).
+            </span>
+          </div>
 
-      <div className={styles.googleBtnWrapper}>
-        <div ref={googleBtnRef} id="google-login-button" />
-      </div>
-
-      <div className={styles.divider}>
-        <span>Hoặc kiểm thử với Google ID Token</span>
-      </div>
-
-      <form className={styles.manualBox} onSubmit={handleManualSubmit}>
-        <label htmlFor="token-input" className={styles.manualLabel}>
-          Google ID Token (dành cho môi trường test / dev):
-        </label>
-        <div className={styles.inputGroup}>
-          <input
-            id="token-input"
-            type="text"
-            className={styles.tokenInput}
-            placeholder="Dán Google ID Token..."
-            value={manualToken}
-            onChange={e => setManualToken(e.target.value)}
-            disabled={loading}
-          />
-          <button
-            type="submit"
-            className={styles.submitBtn}
-            disabled={loading || !manualToken.trim()}
-          >
-            Đăng nhập
+          <button type="submit" className={`btn btn-primary btn-lg ${styles.googleBtn}`} disabled={isLoading}>
+            <GoogleIcon size={19} />
+            <span>{isLoading ? 'Đang xác thực...' : 'Tiếp tục với Google Trường (@ut.edu.vn)'}</span>
           </button>
-        </div>
-      </form>
+        </form>
+      )}
 
-      <p className={styles.footerNote}>
-        Hệ thống hỗ trợ sinh viên, giảng viên và cán bộ nhân viên UTH tìm kiếm và trao trả tài sản thất lạc an toàn, minh bạch.
-      </p>
+      {/* Quick Role Switcher for Testing all 5 RBAC Roles + Locked Account (SRS 2.2 & UC-03) */}
+      <div className={styles.demoBox}>
+        <div className={styles.demoHeader}>
+          <ShieldCheckIcon size={15} />
+          <span>Đăng nhập nhanh theo Vai trò RBAC (Chế độ Kiểm thử &amp; Demo)</span>
+        </div>
+
+        <div className={styles.demoGrid}>
+          {demoAccounts.map((acc) => {
+            const isLocked = acc.status === 'LOCKED';
+            return (
+              <button
+                key={acc.userId}
+                type="button"
+                className={`${styles.demoCard} ${isLocked ? styles.demoLocked : ''}`}
+                disabled={isLoading}
+                onClick={() => void handleEmailSignIn(acc.email)}
+              >
+                <div className={styles.demoCardTop}>
+                  <span className={`badge ${isLocked ? 'badge-rejected' : 'badge-teal'}`}>
+                    {isLocked ? (
+                      <>
+                        <LockIcon size={11} /> LOCKED
+                      </>
+                    ) : (
+                      ROLE_LABELS[acc.role]
+                    )}
+                  </span>
+                  {acc.studentId && <span className={`${styles.demoMssv} mono`}>{acc.studentId}</span>}
+                </div>
+                <div className={styles.demoName}>{acc.fullName}</div>
+                <div className={styles.demoEmail}>{acc.email}</div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

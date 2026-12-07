@@ -3,7 +3,6 @@ import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import MainLayout from '@layouts/MainLayout';
 import AuthLayout from '@layouts/AuthLayout';
 import AdminLayout from '@layouts/AdminLayout';
-import ProtectedRoute from '@components/common/ProtectedRoute';
 import { ROUTES } from '@constants/index';
 import LoadingSpinner from '@components/ui/LoadingSpinner/LoadingSpinner';
 
@@ -15,7 +14,6 @@ const PostNewPage      = lazy(() => import('@pages/PostNewPage'));
 const LoginPage        = lazy(() => import('@pages/LoginPage'));
 const ClaimPage        = lazy(() => import('@pages/ClaimPage'));
 const MyClaimsPage     = lazy(() => import('@pages/MyClaimsPage'));
-const MyPostsPage      = lazy(() => import('@pages/MyPostsPage'));
 const ProfilePage      = lazy(() => import('@pages/ProfilePage'));
 const AdminDashboard   = lazy(() => import('@pages/admin/AdminDashboardPage'));
 const AdminPostsPage   = lazy(() => import('@pages/admin/AdminPostsPage'));
@@ -30,14 +28,6 @@ const withSuspense = (Component: React.ComponentType) => (
   </Suspense>
 );
 
-const withProtectedSuspense = (Component: React.ComponentType) => (
-  <ProtectedRoute>
-    <Suspense fallback={<LoadingSpinner fullScreen />}>
-      <Component />
-    </Suspense>
-  </ProtectedRoute>
-);
-
 // ── Router definition ─────────────────────────────────────
 export const router = createBrowserRouter([
   {
@@ -47,11 +37,10 @@ export const router = createBrowserRouter([
       { index: true,           element: withSuspense(HomePage) },
       { path: 'posts',         element: withSuspense(PostsPage) },
       { path: 'posts/:id',     element: withSuspense(PostDetailPage) },
-      { path: 'posts/new',     element: withProtectedSuspense(PostNewPage) },
-      { path: 'claims/:postId', element: withProtectedSuspense(ClaimPage) },
-      { path: 'my-claims',     element: withProtectedSuspense(MyClaimsPage) },
-      { path: 'my-posts',      element: withProtectedSuspense(MyPostsPage) },
-      { path: 'profile',       element: withProtectedSuspense(ProfilePage) },
+      { path: 'posts/new',     element: withSuspense(PostNewPage) },
+      { path: 'claims/:postId', element: withSuspense(ClaimPage) },
+      { path: 'my-claims',     element: withSuspense(MyClaimsPage) },
+      { path: 'profile',       element: withSuspense(ProfilePage) },
     ],
   },
   {

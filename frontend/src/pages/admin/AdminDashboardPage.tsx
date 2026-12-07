@@ -1,174 +1,381 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { adminService, type AdminDashboardStats } from '@services/adminService';
 import { ROUTES } from '@constants/index';
-import LoadingSpinner from '@components/ui/LoadingSpinner/LoadingSpinner';
+import { adminService } from '@services/clfsService';
+import type { AdminStatistics } from '@/types';
+import {
+  AlertTriangleIcon,
+  ArrowRightIcon,
+  CalendarIcon,
+  ChartBarIcon,
+  CheckCircleIcon,
+  ClipboardListIcon,
+  InboxIcon,
+  MapPinIcon,
+  ShieldCheckIcon,
+} from '@components/ui/Icons/Icons';
+import styles from './AdminDashboardPage.module.css';
+
+const MONTHS = Array.from({ length: 12 }, (_, idx) => idx + 1);
+const YEARS = [2024, 2025, 2026];
 
 export default function AdminDashboardPage() {
-  const [stats, setStats] = useState<AdminDashboardStats | null>(null);
+  const now = new Date();
+  const [month, setMonth] = useState<number>(now.getMonth() + 1);
+  const [year, setYear] = useState<number>(
+    YEARS.includes(now.getFullYear()) ? now.getFullYear() : 2026,
+  );
+  const [stats, setStats] = useState<AdminStatistics | null>(null);
   const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    adminService.getDashboardStats()
-      .then(setStats)
-      .catch(err => {
-        const error = err as { message?: string };
-        setErrorMsg(error.message || 'Không thể tải thống kê bảng điều khiển.');
+    let active = true;
+    setLoading(true);
+    adminService
+      .getStatistics(month, year)
+      .then((data) => {
+        if (active) setStats(data);
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [month, year]);
 
-  if (loading) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-16)' }}>
-        <LoadingSpinner />
-      </div>
-    );
-  }
+  const maxMonthlyVal = stats
+    ? Math.max(
+        1,
+        ...stats.monthlyTrend.flatMap((m) => [m.lostCount, m.foundCount, m.returnedCount]),
+      )
+    : 1;
 
-  const statItems = [
-    {
-      label: 'Tổng số bài đăng',
-      value: stats?.totalPosts ?? 0,
-      icon: '📋',
-      color: '#3b82f6',
-      link: ROUTES.ADMIN_POSTS,
-    },
-    {
-      label: 'Bài đăng chờ duyệt',
-      value: stats?.pendingPosts ?? 0,
-      icon: '⏳',
-      color: '#f59e0b',
-      link: ROUTES.ADMIN_POSTS,
-    },
-    {
-      label: 'Đồ vật đã trao trả',
-      value: (stats as any)?.returnedItems ?? (stats as any)?.resolvedPosts ?? 0,
-      icon: '🎉',
-      color: '#10b981',
-      link: ROUTES.ADMIN_POSTS,
-    },
-    {
-      label: 'Tổng người dùng',
-      value: stats?.totalUsers ?? 0,
-      icon: '👥',
-      color: '#8b5cf6',
-      link: ROUTES.ADMIN_USERS,
-    },
-  ];
+  const maxHotspotVal = stats
+    ? Math.max(1, ...stats.hotspots.map((h) => h.lostCount))
+    : 1;
 
   return (
-    <div>
-      <div style={{ marginBottom: 'var(--space-6)' }}>
-        <h1 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 700, marginBottom: 'var(--space-1)' }}>
-          Tổng quan Quản trị UTH
-        </h1>
-        <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-size-sm)' }}>
-          Theo dõi số liệu hoạt động và kiểm duyệt thông tin toàn hệ thống Lost &amp; Found UTH
-        </p>
-      </div>
-
-      {errorMsg && (
-        <div style={{ background: '#fee2e2', color: '#b91c1c', padding: '12px 16px', borderRadius: '8px', marginBottom: '24px' }}>
-          ⚠️ {errorMsg}
+    <div className={`${styles.page} animate-fade-in`}>
+      <header className={styles.pageHeader}>
+        <div>
+          <span className={styles.eyebrow}>
+            <ChartBarIcon size={15} />
+            Báo cáo &amp; Phân tích điểm nóng UTH
+          </span>
+          <h1 className={styles.title}>Tổng quan hệ thống CLFS</h1>
+          <p className={styles.subtitle}>
+            Thống kê tỷ lệ hoàn trả và các khu vực hay thất lạc đồ tại Đại học GTVT TP.HCM.
+            Số liệu tự động loại trừ tin <strong>Chờ duyệt</strong> và <strong>Bị từ chối</strong> (BR-RPT-01).
+          </p>
         </div>
+
+        <div className={styles.filterBar} role="group" aria-label="Lọc kỳ báo cáo">
+          <div className={styles.filterField}>
+            <label htmlFor="stats-month" className={styles.filterLabel}>
+              <CalendarIcon size={14} /> Tháng
+            </label>
+            <select
+              id="stats-month"
+              className="form-select"
+              value={month}
+              onChange={(e) => setMonth(Number(e.target.value))}
+            >
+              {MONTHS.map((m) => (
+                <option key={m} value={m}>
+                  Tháng {m}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className={styles.filterField}>
+            <label htmlFor="stats-year" className={styles.filterLabel}>
+              Năm
+            </label>
+            <select
+              id="stats-year"
+              className="form-select"
+              value={year}
+              onChange={(e) => setYear(Number(e.target.value))}
+            >
+              {YEARS.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </header>
+
+      {loading || !stats ? (
+        <div className={styles.kpiGrid} aria-busy="true">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className={`card ${styles.kpiSkeleton} skeleton`} />
+          ))}
+        </div>
+      ) : (
+        <>
+          {/* 4 KPI Summary Cards */}
+          <section className={styles.kpiGrid} aria-label="Chỉ số tổng quan">
+            <article className={`card ${styles.kpiCard} ${styles.kpiTeal}`}>
+              <div className={styles.kpiTop}>
+                <span className={styles.kpiLabel}>Tỷ lệ hoàn trả</span>
+                <span className={`${styles.kpiIcon} ${styles.iconTeal}`}>
+                  <CheckCircleIcon size={18} />
+                </span>
+              </div>
+              <div className={`${styles.kpiValue} tabular-nums`}>
+                {stats.returnRatePercent}%
+              </div>
+              <p className={styles.kpiMeta}>
+                <strong className="tabular-nums">{stats.totalReturnedPosts}</strong> /{' '}
+                <span className="tabular-nums">{stats.totalApprovedPosts}</span> tin hợp lệ đã trao trả
+              </p>
+            </article>
+
+            <article className={`card ${styles.kpiCard} ${styles.kpiAmber}`}>
+              <div className={styles.kpiTop}>
+                <span className={styles.kpiLabel}>Tin chờ kiểm duyệt</span>
+                <span className={`${styles.kpiIcon} ${styles.iconAmber}`}>
+                  <ClipboardListIcon size={18} />
+                </span>
+              </div>
+              <div className={`${styles.kpiValue} tabular-nums`}>
+                {stats.pendingModerationCount}
+              </div>
+              <Link to={ROUTES.ADMIN_POSTS} className={styles.kpiLink}>
+                <span>Vào hàng đợi duyệt</span>
+                <ArrowRightIcon size={14} />
+              </Link>
+            </article>
+
+            <article className={`card ${styles.kpiCard} ${styles.kpiRed}`}>
+              <div className={styles.kpiTop}>
+                <span className={styles.kpiLabel}>Claim tranh chấp</span>
+                <span className={`${styles.kpiIcon} ${styles.iconRed}`}>
+                  <InboxIcon size={18} />
+                </span>
+              </div>
+              <div className={`${styles.kpiValue} tabular-nums`}>
+                {stats.disputedClaimsCount}
+              </div>
+              <Link to={ROUTES.ADMIN_CLAIMS} className={styles.kpiLink}>
+                <span>Xử lý tranh chấp</span>
+                <ArrowRightIcon size={14} />
+              </Link>
+            </article>
+
+            <article className={`card ${styles.kpiCard} ${styles.kpiBlue}`}>
+              <div className={styles.kpiTop}>
+                <span className={styles.kpiLabel}>Phân bổ Mất / Nhặt</span>
+                <span className={`${styles.kpiIcon} ${styles.iconBlue}`}>
+                  <ShieldCheckIcon size={18} />
+                </span>
+              </div>
+              <div className={`${styles.kpiValue} tabular-nums`}>
+                {stats.totalLostPosts} / {stats.totalFoundPosts}
+              </div>
+              <p className={styles.kpiMeta}>
+                Tin Mất đồ (LOST) vs Tin Nhặt được (FOUND)
+              </p>
+            </article>
+          </section>
+
+          {/* 2-Column Accessible Charts Grid */}
+          <div className={styles.chartsGrid}>
+            {/* Chart 1: Monthly Return Trend */}
+            <section className={`card ${styles.chartCard}`} aria-labelledby="trend-chart-title">
+              <div className={styles.chartHeader}>
+                <div>
+                  <h2 id="trend-chart-title" className={styles.chartTitle}>
+                    Xu hướng hoạt động 6 tháng gần nhất
+                  </h2>
+                  <p className={styles.chartDesc}>
+                    Kỳ báo cáo: Tháng {stats.month}/{stats.year} — So sánh tin Mất, Nhặt và Đã hoàn trả
+                  </p>
+                </div>
+              </div>
+
+              <div className={styles.legend} aria-label="Chú giải biểu đồ">
+                <span className={styles.legendItem}>
+                  <span className={`${styles.legendSwatch} ${styles.swatchLost}`} />
+                  Mất đồ (LOST)
+                </span>
+                <span className={styles.legendItem}>
+                  <span className={`${styles.legendSwatch} ${styles.swatchFound}`} />
+                  Nhặt được (FOUND)
+                </span>
+                <span className={styles.legendItem}>
+                  <span className={`${styles.legendSwatch} ${styles.swatchReturned}`} />
+                  Đã hoàn trả
+                </span>
+              </div>
+
+              <div className={styles.barChart} role="img" aria-label={`Biểu đồ cột xu hướng 6 tháng tính đến tháng ${stats.month} năm ${stats.year}`}>
+                {stats.monthlyTrend.map((point) => {
+                  const lostH = Math.max(8, Math.round((point.lostCount / maxMonthlyVal) * 100));
+                  const foundH = Math.max(8, Math.round((point.foundCount / maxMonthlyVal) * 100));
+                  const retH = Math.max(8, Math.round((point.returnedCount / maxMonthlyVal) * 100));
+                  return (
+                    <div key={point.month} className={styles.barGroup}>
+                      <div className={styles.barColumns}>
+                        <div className={styles.barColWrap} title={`Mất đồ: ${point.lostCount}`}>
+                          <span className={`${styles.barNum} tabular-nums`}>{point.lostCount}</span>
+                          <div
+                            className={`${styles.barRect} ${styles.barLost}`}
+                            style={{ height: `${lostH}%` }}
+                          />
+                        </div>
+                        <div className={styles.barColWrap} title={`Nhặt được: ${point.foundCount}`}>
+                          <span className={`${styles.barNum} tabular-nums`}>{point.foundCount}</span>
+                          <div
+                            className={`${styles.barRect} ${styles.barFound}`}
+                            style={{ height: `${foundH}%` }}
+                          />
+                        </div>
+                        <div className={styles.barColWrap} title={`Đã hoàn trả: ${point.returnedCount}`}>
+                          <span className={`${styles.barNum} tabular-nums`}>{point.returnedCount}</span>
+                          <div
+                            className={`${styles.barRect} ${styles.barReturned}`}
+                            style={{ height: `${retH}%` }}
+                          />
+                        </div>
+                      </div>
+                      <div className={styles.barXAxis}>
+                        <span className={styles.barMonth}>{point.month}</span>
+                        <span className={`${styles.ratePill} tabular-nums`}>{point.returnRate}%</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Chart 2: UTH Hotspot Ranking */}
+            <section className={`card ${styles.chartCard}`} aria-labelledby="hotspot-chart-title">
+              <div className={styles.chartHeader}>
+                <div>
+                  <h2 id="hotspot-chart-title" className={styles.chartTitle}>
+                    Top Điểm nóng thất lạc tại UTH
+                  </h2>
+                  <p className={styles.chartDesc}>
+                    Sắp xếp giảm dần theo tần suất ghi nhận để tăng cường cảnh báo &amp; tuần tra
+                  </p>
+                </div>
+              </div>
+
+              <ol className={styles.hotspotList}>
+                {stats.hotspots.map((spot, idx) => {
+                  const pct = Math.max(10, Math.round((spot.lostCount / maxHotspotVal) * 100));
+                  const returnPct =
+                    spot.lostCount > 0 ? Math.round((spot.returnedCount / spot.lostCount) * 100) : 0;
+                  const isTopAlert = idx < 2;
+                  return (
+                    <li key={spot.locationId} className={styles.hotspotItem}>
+                      <div className={styles.hotspotRowTop}>
+                        <div className={styles.hotspotNameWrap}>
+                          <span
+                            className={`${styles.rankBadge} ${isTopAlert ? styles.rankAlert : ''} tabular-nums`}
+                          >
+                            #{idx + 1}
+                          </span>
+                          <div>
+                            <div className={styles.hotspotZone}>{spot.roomZone}</div>
+                            <div className={styles.hotspotBuilding}>
+                              <MapPinIcon size={12} /> {spot.buildingName}
+                            </div>
+                          </div>
+                        </div>
+                        <div className={styles.hotspotNumbers}>
+                          <strong className="tabular-nums">{spot.lostCount} vụ</strong>
+                          <span className="tabular-nums">Hoàn trả {returnPct}%</span>
+                        </div>
+                      </div>
+                      <div className={styles.progressTrack} aria-hidden="true">
+                        <div
+                          className={`${styles.progressFill} ${isTopAlert ? styles.fillRed : styles.fillTeal}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          </div>
+
+          {/* Accessible Data Table Breakdown for Screen Readers & Detailed Audit */}
+          <section className={styles.tableSection} aria-labelledby="hotspot-table-title">
+            <div className={styles.sectionHeader}>
+              <div>
+                <h2 id="hotspot-table-title" className={styles.sectionTitle}>
+                  Bảng chi tiết Điểm nóng theo Tòa nhà / Khu vực
+                </h2>
+                <p className={styles.sectionDesc}>
+                  Dữ liệu đối chiếu chính thức cho Đội Bảo vệ và Phòng Công tác Sinh viên (CTSV).
+                </p>
+              </div>
+              <div className={styles.quickNote}>
+                <AlertTriangleIcon size={15} />
+                <span>Không tính bài PENDING / REJECTED</span>
+              </div>
+            </div>
+
+            <div
+              className="table-wrapper"
+              tabIndex={0}
+              role="region"
+              aria-labelledby="hotspot-table-title"
+            >
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Hạng</th>
+                    <th scope="col">Tòa nhà / Khu vực</th>
+                    <th scope="col">Phòng / Điểm nóng</th>
+                    <th scope="col">Tổng vụ ghi nhận</th>
+                    <th scope="col">Đã hoàn trả</th>
+                    <th scope="col">Tỷ lệ hoàn trả</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.hotspots.map((spot, idx) => {
+                    const rate =
+                      spot.lostCount > 0 ? Math.round((spot.returnedCount / spot.lostCount) * 100) : 0;
+                    return (
+                      <tr key={spot.locationId}>
+                        <th scope="row" data-label="Hạng" className="tabular-nums">
+                          #{idx + 1}
+                        </th>
+                        <td data-label="Tòa nhà / Khu vực">{spot.buildingName}</td>
+                        <td data-label="Phòng / Điểm nóng">
+                          <strong>{spot.roomZone}</strong>
+                        </td>
+                        <td data-label="Tổng vụ ghi nhận" className="tabular-nums">
+                          {spot.lostCount}
+                        </td>
+                        <td data-label="Đã hoàn trả" className="tabular-nums">
+                          {spot.returnedCount}
+                        </td>
+                        <td data-label="Tỷ lệ hoàn trả">
+                          <span
+                            className={`badge tabular-nums ${
+                              rate >= 70 ? 'badge-found' : rate >= 50 ? 'badge-pending' : 'badge-lost'
+                            }`}
+                          >
+                            {rate}%
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
       )}
-
-      {/* Stats Cards */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-        gap: 'var(--space-4)',
-        marginBottom: 'var(--space-8)'
-      }}>
-        {statItems.map(item => (
-          <Link
-            key={item.label}
-            to={item.link}
-            style={{
-              background: 'var(--bg-card, #fff)',
-              border: '1px solid var(--border-color, #e2e8f0)',
-              borderRadius: 'var(--radius-lg, 12px)',
-              padding: 'var(--space-5, 20px)',
-              textDecoration: 'none',
-              color: 'inherit',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 'var(--space-2, 8px)',
-              transition: 'transform 0.15s ease, box-shadow 0.15s ease'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)' }}>
-                {item.label}
-              </span>
-              <span style={{ fontSize: '24px' }}>{item.icon}</span>
-            </div>
-            <div style={{ fontSize: '32px', fontWeight: 800, color: item.color }}>
-              {item.value}
-            </div>
-          </Link>
-        ))}
-      </div>
-
-      {/* Quick shortcuts */}
-      <div style={{
-        background: 'var(--bg-card, #fff)',
-        border: '1px solid var(--border-color, #e2e8f0)',
-        borderRadius: 'var(--radius-lg, 12px)',
-        padding: 'var(--space-6, 24px)',
-      }}>
-        <h2 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 600, marginBottom: 'var(--space-4)' }}>
-          Thao tác nhanh
-        </h2>
-        <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
-          <Link
-            to={ROUTES.ADMIN_POSTS}
-            style={{
-              padding: '10px 18px',
-              background: 'var(--color-primary, #0284c7)',
-              color: '#fff',
-              borderRadius: '8px',
-              textDecoration: 'none',
-              fontWeight: 600,
-              fontSize: '14px'
-            }}
-          >
-            📋 Duyệt bài đăng chờ xử lý
-          </Link>
-          <Link
-            to={ROUTES.ADMIN_USERS}
-            style={{
-              padding: '10px 18px',
-              background: 'var(--bg-secondary, #f1f5f9)',
-              color: 'var(--text-primary)',
-              borderRadius: '8px',
-              textDecoration: 'none',
-              fontWeight: 600,
-              fontSize: '14px',
-              border: '1px solid var(--border-color, #cbd5e1)'
-            }}
-          >
-            👥 Quản lý người dùng
-          </Link>
-          <Link
-            to={ROUTES.ADMIN_CLAIMS}
-            style={{
-              padding: '10px 18px',
-              background: 'var(--bg-secondary, #f1f5f9)',
-              color: 'var(--text-primary)',
-              borderRadius: '8px',
-              textDecoration: 'none',
-              fontWeight: 600,
-              fontSize: '14px',
-              border: '1px solid var(--border-color, #cbd5e1)'
-            }}
-          >
-            📬 Kiểm tra yêu cầu Claim
-          </Link>
-        </div>
-      </div>
     </div>
   );
 }

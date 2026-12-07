@@ -1,27 +1,17 @@
-// ── Role & Status Enums ─────────────────────────────────────
-export type Role = 'STUDENT' | 'STAFF' | 'ADMIN' | 'SECURITY' | 'SAC';
+import type { ReactNode } from 'react';
+
+// ── Auth & RBAC Types (SRS v2.0 & Backend Role Enum) ─────
+export type UserRole = 'STUDENT' | 'STAFF' | 'SECURITY' | 'SAC' | 'ADMIN';
 export type UserStatus = 'ACTIVE' | 'LOCKED';
 
-// ── Auth & User Types ─────────────────────────────────────
 export interface User {
   userId: number;
-  id?: string | number; // alias
   email: string;
   fullName: string;
-  name?: string; // alias
-  studentId?: string;
-  phoneNumber?: string;
-  role: Role;
+  studentId?: string | null;
+  phoneNumber?: string | null;
+  role: UserRole;
   status: UserStatus;
-  avatarUrl?: string;
-  createdAt?: string;
-}
-
-export interface AuthState {
-  user: User | null;
-  token: string | null;
-  isAuthenticated: boolean;
-  isLoading: boolean;
 }
 
 export interface AuthResponse {
@@ -31,89 +21,93 @@ export interface AuthResponse {
   user: User;
 }
 
-// ── Catalog Types ─────────────────────────────────────────
-export interface Category {
-  categoryId: number;
-  categoryName: string;
-  icon?: string;
+export interface AuthState {
+  user: User | null;
+  token: string | null;
+  isAuthenticated: boolean;
+  isLoading: boolean;
 }
 
-export interface Location {
-  locationId: number;
-  buildingName: string;
-  floor?: string;
-  roomZone: string;
-}
-
-// ── Post Types ────────────────────────────────────────────
-export type PostType = 'LOST' | 'FOUND';
-export type PostStatus = 'PENDING' | 'APPROVED' | 'CLAIMED' | 'RESOLVED' | 'EXPIRED' | 'REJECTED';
-
+// ── Catalog Types (6 Categories & 61 UTH Locations) ──────
 export interface CategoryInfo {
   categoryId: number;
   categoryName: string;
-  icon?: string;
+  icon?: string | null;
 }
 
 export interface LocationInfo {
   locationId: number;
   buildingName: string;
-  floor?: string;
+  floor?: string | null;
   roomZone: string;
 }
+
+// ── Post Types (Backend PostResponse & SRS v2.0) ─────────
+export type ItemType = 'LOST' | 'FOUND';
+export type PostType = ItemType;
+export type PostStatus = 'PENDING' | 'APPROVED' | 'CLAIMED' | 'RESOLVED' | 'EXPIRED' | 'REJECTED';
+export type PostFilterStatus =
+  | ''
+  | 'LOST'
+  | 'FOUND'
+  | 'RETURNED'
+  | 'APPROVED'
+  | 'PENDING'
+  | 'CLAIMED'
+  | 'RESOLVED'
+  | 'EXPIRED'
+  | 'REJECTED'
+  | 'ALL';
+export type PostSortBy = 'NEWEST' | 'OLDEST' | 'RELEVANCE';
 
 export interface AuthorPublicInfo {
   userId: number;
   fullName: string;
-  name?: string; // alias
   email: string;
-  studentId?: string;
-  role: Role;
-  avatarUrl?: string;
+  studentId?: string | null;
+  role: UserRole;
+  // phoneNumber intentionally omitted on all public responses (Privacy by Design)
 }
 
-export interface ImageInfo {
+export interface PostImageInfo {
   imageId: number;
   imageUrl: string;
 }
 
 export interface Post {
   postId: number;
-  id: string | number; // alias
   title: string;
-  itemType: PostType;
-  type?: PostType; // alias
+  itemType: ItemType;
   description: string;
   incidentDate: string;
-  date?: string; // alias
   status: PostStatus;
   createdAt: string;
-  relevanceScore?: number;
-  category?: CategoryInfo | string;
-  location?: LocationInfo | string;
-  author?: AuthorPublicInfo | { id: string | number; name: string; email?: string; avatarUrl?: string };
-  authorId?: string | number;
-  images?: ImageInfo[];
-  imageUrls?: string[];
+  relevanceScore?: number | null;
+  rejectReason?: string | null;
+  isStoragePost?: boolean;
+  handoverBy?: string | null;
+  handoverCode?: string | null;
+  category: CategoryInfo;
+  location: LocationInfo;
+  author: AuthorPublicInfo;
+  images: PostImageInfo[];
+  imageUrls: string[];
 }
 
 export interface CreatePostDto {
   title: string;
-  itemType: PostType;
-  type?: PostType; // alias
+  itemType: ItemType;
   categoryId: number;
-  category?: string; // alias
   locationId: number;
-  location?: string; // alias
   incidentDate: string;
-  date?: string; // alias
   description: string;
   imageUrls?: string[];
+  handoverBy?: string;
 }
 
 export interface UpdatePostDto {
   title: string;
-  itemType: PostType;
+  itemType: ItemType;
   categoryId: number;
   locationId: number;
   incidentDate: string;
@@ -122,97 +116,99 @@ export interface UpdatePostDto {
 }
 
 export interface PostFilters {
-  q?: string;
   keyword?: string;
-  type?: PostType;
-  itemType?: PostType;
-  status?: string;
+  status?: PostFilterStatus;
+  itemType?: ItemType;
   categoryId?: number;
-  category?: string;
   locationId?: number;
-  location?: string;
   buildingName?: string;
-  dateFrom?: string;
   fromDate?: string;
-  dateTo?: string;
   toDate?: string;
-  sortBy?: 'NEWEST' | 'OLDEST' | 'RELEVANCE' | string;
+  sortBy?: PostSortBy;
   page?: number;
   size?: number;
-  limit?: number;
 }
 
-// ── Image Upload Types ─────────────────────────────────────
+// ── Image Upload Types ───────────────────────────────────
 export interface ImageUploadResponse {
   originalFileName: string;
   imageUrl: string;
-  storageProvider: string;
+  storageProvider: 'CLOUDINARY' | 'LOCAL' | string;
   originalSizeBytes: number;
   compressedSizeBytes: number;
   compressionRatio: string;
 }
 
-// ── Claim Types ───────────────────────────────────────────
-export type ClaimStatus = 'SUBMITTED' | 'ACCEPTED' | 'REJECTED' | 'PENDING';
+// ── Claim Types (SRS FR-CLM-01..04) ──────────────────────
+export type ClaimStatus = 'SUBMITTED' | 'ACCEPTED' | 'REJECTED';
 
-export interface Claim {
+export interface ClaimRequest {
   claimId: number;
-  id?: string | number;
   postId: number;
-  postTitle?: string;
-  postItemType?: PostType;
-  post?: Pick<Post, 'id' | 'title' | 'type'>;
-  claimant?: User;
-  claimantId?: string | number;
-  proofDescription?: string;
-  description?: string; // alias
-  proofAttachmentUrl?: string;
-  proofImages?: string[]; // alias
-  moderatorNote?: string;
+  postTitle: string;
+  postItemType: ItemType;
+  postStatus: PostStatus;
+  postLocationLabel: string;
+  postImageUrl?: string;
+  postAuthorId: number;
+  postAuthorName: string;
+  postAuthorEmail: string;
+  postAuthorPhone?: string; // Only revealed when status === 'ACCEPTED'
+  claimantUserId: number;
+  claimantName: string;
+  claimantEmail: string;
+  claimantStudentId?: string | null;
+  claimantPhone?: string; // Only revealed when status === 'ACCEPTED'
+  proofDescription: string;
+  proofAttachmentUrl?: string | null;
   status: ClaimStatus;
-  processedAt?: string;
+  escalatedToAdmin?: boolean;
+  escalateNote?: string | null;
+  processedAt?: string | null;
   createdAt: string;
-  contactPhone?: string;
-  contactEmail?: string;
 }
 
 export interface CreateClaimDto {
+  postId: number;
   proofDescription: string;
   proofAttachmentUrl?: string;
 }
 
-export interface ProcessClaimDto {
-  status: ClaimStatus;
+// ── Admin Statistics & Reports (SRS Mục 4.3) ─────────────
+export interface MonthlyStatPoint {
+  month: string;
+  lostCount: number;
+  foundCount: number;
+  returnedCount: number;
+  returnRate: number;
 }
 
-// ── User Profile Types ─────────────────────────────────────
-export interface UpdateProfileDto {
-  fullName: string;
-  phoneNumber?: string;
-  studentId?: string;
+export interface HotspotItem {
+  locationId: number;
+  buildingName: string;
+  roomZone: string;
+  lostCount: number;
+  returnedCount: number;
 }
 
-// ── Admin Types ───────────────────────────────────────────
-export interface AdminDashboardResponse {
-  totalPosts: number;
-  returnedItems: number;
-  totalUsers: number;
-  pendingPosts: number;
+export interface AdminStatistics {
+  month: number;
+  year: number;
+  totalApprovedPosts: number;
+  totalLostPosts: number;
+  totalFoundPosts: number;
+  totalReturnedPosts: number;
+  pendingModerationCount: number;
+  disputedClaimsCount: number;
+  returnRatePercent: number;
+  monthlyTrend: MonthlyStatPoint[];
+  hotspots: HotspotItem[];
 }
 
-export interface ModerationDto {
-  status: 'APPROVED' | 'REJECTED';
-  reason?: string;
-}
-
-export interface UpdateUserStatusDto {
-  status: UserStatus;
-}
-
-// ── Standard API Response ─────────────────────────────────
+// ── API Wrappers (Backend ApiResponse & PageResponse) ────
 export interface ApiResponse<T> {
   code: number;
-  message?: string;
+  message: string;
   result: T;
   timestamp?: string;
 }
@@ -222,28 +218,27 @@ export interface PageResponse<T> {
   page: number;
   size: number;
   totalElements: number;
-  totalItems?: number; // alias
   totalPages: number;
-  currentPage?: number; // alias
   hasNext: boolean;
   hasPrevious: boolean;
-  sortBy?: string;
+  sortBy: string;
   queryTimeMs?: number;
 }
 
 export interface ApiError {
+  code?: number;
   message: string;
   status: number;
-  code?: number;
   errors?: Record<string, string[]>;
 }
 
-// ── UI Types ──────────────────────────────────────────────
+// ── UI Types ─────────────────────────────────────────────
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
 export interface Toast {
   id: string;
   type: ToastType;
+  title?: string;
   message: string;
   duration?: number;
 }
@@ -251,6 +246,6 @@ export interface Toast {
 export interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
-  title?: string;
-  children: React.ReactNode;
+  title: string;
+  children: ReactNode;
 }

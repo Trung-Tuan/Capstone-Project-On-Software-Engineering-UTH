@@ -1,34 +1,38 @@
-import { Outlet, Navigate } from 'react-router-dom';
+import { Link, Navigate, Outlet } from 'react-router-dom';
+import uthLogo from '@assets/uth-logo.png';
 import { ROUTES } from '@constants/index';
-import { useAuth } from '@hooks/useAuth';
+import { useAuth } from '@contexts/AuthContext';
+import { ArrowLeftIcon } from '@components/ui/Icons/Icons';
 import styles from './AuthLayout.module.css';
 
 export default function AuthLayout() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isAdmin } = useAuth();
 
-  // Redirect to home if already logged in
-  if (!isLoading && isAuthenticated) {
-    return <Navigate to={ROUTES.HOME} replace />;
+  if (isAuthenticated) {
+    return <Navigate to={isAdmin ? ROUTES.ADMIN : ROUTES.HOME} replace />;
   }
 
   return (
     <div className={styles.layout}>
-      <div className={styles.background} aria-hidden="true">
-        <div className={styles.orb1} />
-        <div className={styles.orb2} />
-        <div className={styles.grid} />
+      <div className={styles.topStripe} aria-hidden="true" />
+      <div className={styles.pattern} aria-hidden="true" />
+
+      <div className={styles.topNav}>
+        <Link to={ROUTES.HOME} className="btn btn-ghost btn-sm">
+          <ArrowLeftIcon size={16} />
+          Quay lại Trang chủ
+        </Link>
       </div>
 
-      <div className={styles.card}>
-        <div className={styles.logo}>
-          <div className={styles.logoIcon}>🔍</div>
-          <div className={styles.logoText}>
-            <span className={styles.logoName}>Lost &amp; Found</span>
-            <span className={styles.logoSub}>UTH – Đồ thất lạc</span>
+      <main className={styles.center}>
+        <div className={styles.card}>
+          <div className={styles.logoWrap}>
+            <img src={uthLogo} alt="Trường Đại học Giao thông vận tải TP.HCM (UTH)" className={styles.logo} />
+            <div className={styles.systemBadge}>Campus Lost &amp; Found System</div>
           </div>
+          <Outlet />
         </div>
-        <Outlet />
-      </div>
+      </main>
     </div>
   );
 }

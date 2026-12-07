@@ -1,19 +1,24 @@
-import { useState, useEffect, useCallback } from 'react';
-import { POST_CATEGORIES, CAMPUS_LOCATIONS } from '@constants/index';
-import type { PostFilters, PostType, PostStatus } from '@types';
+import { useEffect, useMemo, useState } from 'react';
+import { catalogService } from '@services/clfsService';
+import { CloseIcon, FilterIcon, SearchIcon } from '@components/ui/Icons/Icons';
+import type { PostFilterStatus, PostFilters } from '@/types';
 import styles from './FilterSidebar.module.css';
 
-// ── Props ─────────────────────────────────────────────────
 interface FilterSidebarProps {
   filters: PostFilters;
   onFilterChange: (filters: PostFilters) => void;
   onReset: () => void;
-  /** Mobile drawer mode: controlled externally */
   isDrawerOpen?: boolean;
   onDrawerClose?: () => void;
 }
 
-// ── Component ─────────────────────────────────────────────
+const STATUS_OPTIONS: Array<{ value: PostFilterStatus; label: string; tone: string }> = [
+  { value: '',         label: 'Tất cả',      tone: 'all' },
+  { value: 'LOST',     label: 'Mất đồ',      tone: 'lost' },
+  { value: 'FOUND',    label: 'Nhặt được',   tone: 'found' },
+  { value: 'RETURNED', label: 'Đã hoàn trả', tone: 'returned' },
+];
+
 export default function FilterSidebar({
   filters,
   onFilterChange,
@@ -21,256 +26,269 @@ export default function FilterSidebar({
   isDrawerOpen = false,
   onDrawerClose,
 }: FilterSidebarProps) {
-  const [local, setLocal] = useState<PostFilters>(filters);
+  const categories = catalogService.getCategories();
+  const locations = catalogService.getLocations();
 
-  // Sync when parent filters change (e.g. URL driven)
-  useEffect(() => { setLocal(filters); }, [filters]);
+  const [local, setLocal] = useState<PostFilters>(filters);
+  const [locSearch, setLocSearch] = useState('');
+  const [dateError, setDateError] = useState('');
+
+  useEffect(() => {
+    setLocal(filters);
+  }, [filters]);
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  const groupedLocations = useMemo(() => {
+    const q = locSearch.trim().toLowerCase();
+    const filtered = q
+      ? locations.filter((l) =>
+          `${l.buildingName} ${l.floor ?? ''} ${l.roomZone}`.toLowerCase().includes(q),
+        )
+      : locations;
+
+    const groups = new Map<string, typeof locations>();
+    filtered.forEach((loc) => {
+      const arr = groups.get(loc.buildingName) ?? [];
+      arr.push(loc);
+      groups.set(loc.buildingName, arr);
+    });
+    return Array.from(groups.entries());
+  }, [locations, locSearch]);
 
   const activeCount = [
-    local.type, local.status, local.category, local.location, local.keyword,
-    local.dateFrom, local.dateTo,
+    local.status,
+    local.categoryId,
+    local.locationId,
+    local.fromDate,
+    local.toDate,
   ].filter(Boolean).length;
 
-  const update = useCallback(<K extends keyof PostFilters>(key: K, val: PostFilters[K]) => {
-    setLocal(prev => ({ ...prev, [key]: val || undefined }));
-  }, []);
-
-  const handleTypeToggle = (type: PostType | undefined) => {
-    setLocal(prev => ({ ...prev, type: prev.type === type ? undefined : type }));
+  const validateDates = (fromDate?: string, toDate?: string): string => {
+    if (fromDate && fromDate > todayStr) {
+      return 'Ngày bắt đầu không được lớn hơn ngày hiện tại';
+    }
+    if (fromDate && toDate && fromDate > toDate) {
+      return 'Ngày bắt đầu không được lớn hơn ngày kết thúc';
+    }
+    return '';
   };
 
-  const handleApply = () => {
-    onFilterChange(local);
+  const applyImmediate = (next: PostFilters) => {
+    const err = validateDates(next.fromDate, next.toDate);
+    setDateError(err);
+    setLocal(next);
+    if (!err) {
+      onFilterChange({ ...next, page: 0 });
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const err = validateDates(local.fromDate, local.toDate);
+    setDateError(err);
+    if (err) return;
+    onFilterChange({ ...local, page: 0 });
     onDrawerClose?.();
   };
 
   const handleReset = () => {
-    setLocal({});
+    setLocal({ keyword: filters.keyword, sortBy: filters.sortBy });
+    setLocSearch('');
+    setDateError('');
     onReset();
     onDrawerClose?.();
   };
 
-  // ── Inner content (shared between sidebar and drawer) ──
   const content = (
-    <>
-      {/* Type filter */}
-      <div className={styles.card}>
-        <div className={styles.cardTitle}>Loại bài đăng</div>
-        <div className={styles.typeGrid}>
-          <button
-            type="button"
-            className={`${styles.typeBtn} ${!local.type ? styles.active : ''}`}
-            onClick={() => handleTypeToggle(undefined)}
-            id="filter-type-all"
-          >
-            <span className={styles.typeBtnIcon}>📋</span>
-            Tất cả
-          </button>
-          <button
-            type="button"
-            className={`${styles.typeBtn} ${local.type === 'LOST' ? styles.lostActive : ''}`}
-            onClick={() => handleTypeToggle('LOST')}
-            id="filter-type-lost"
-          >
-            <span className={styles.typeBtnIcon}>🚨</span>
-            Mất đồ
-          </button>
-          <button
-            type="button"
-            className={`${styles.typeBtn} ${local.type === 'FOUND' ? styles.foundActive : ''}`}
-            onClick={() => handleTypeToggle('FOUND')}
-            id="filter-type-found"
-          >
-            <span className={styles.typeBtnIcon}>🎁</span>
-            Nhặt được
-          </button>
-        </div>
-      </div>
-
-      {/* Status filter */}
-      <div className={styles.card}>
-        <div className={styles.cardTitle}>Trạng thái</div>
-        <select
-          id="filter-status"
-          className={styles.select}
-          value={local.status ?? ''}
-          onChange={e => update('status', (e.target.value as PostStatus) || undefined)}
-        >
-          <option value="">Tất cả trạng thái</option>
-          <option value="ACTIVE">🟢 Đang hoạt động / Đang tìm</option>
-          <option value="RESOLVED">🔵 Đã nhận lại</option>
-        </select>
-      </div>
-
-      {/* Keyword search */}
-      <div className={styles.card}>
-        <div className={styles.cardTitle}>Tìm kiếm</div>
-        <div className={styles.searchWrap}>
-          <span className={styles.searchIcon} aria-hidden="true">🔍</span>
-          <input
-            id="filter-keyword"
-            type="search"
-            className={styles.searchInput}
-            placeholder="Tên đồ vật, mô tả…"
-            value={local.keyword ?? ''}
-            onChange={e => update('keyword', e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') handleApply(); }}
-          />
-        </div>
-      </div>
-
-      {/* Category */}
-      <div className={styles.card}>
-        <div className={styles.cardTitle}>Danh mục</div>
-        <select
-          id="filter-category"
-          className={styles.select}
-          value={local.category ?? ''}
-          onChange={e => update('category', e.target.value)}
-        >
-          <option value="">Tất cả danh mục</option>
-          {POST_CATEGORIES.map(cat => (
-            <option key={cat.value} value={cat.value}>{cat.label}</option>
-          ))}
-        </select>
-      </div>
-
-      {/* Location */}
-      <div className={styles.card}>
-        <div className={styles.cardTitle}>Địa điểm tại UTH</div>
-        <select
-          id="filter-location"
-          className={styles.select}
-          value={local.location ?? ''}
-          onChange={e => update('location', e.target.value)}
-        >
-          <option value="">Tất cả địa điểm</option>
-          {CAMPUS_LOCATIONS.map(loc => (
-            <option key={loc.value} value={loc.value}>{loc.label}</option>
-          ))}
-        </select>
-      </div>
-
-      {/* Date range */}
-      <div className={styles.card}>
-        <div className={styles.cardTitle}>Thời gian</div>
-        <div className={styles.dateGrid}>
-          <div>
-            <label htmlFor="filter-date-from" className={styles.dateLabel}>Từ ngày</label>
-            <input
-              id="filter-date-from"
-              type="date"
-              className={styles.dateInput}
-              value={local.dateFrom ?? ''}
-              onChange={e => update('dateFrom', e.target.value)}
-              max={local.dateTo}
-            />
+    <search>
+      <form className={styles.form} onSubmit={handleSubmit} aria-label="Bộ lọc bài đăng">
+        <div className={styles.panelHeader}>
+          <div className={styles.panelTitle}>
+            <FilterIcon size={17} />
+            <span>Bộ lọc kết hợp</span>
+            {activeCount > 0 && <span className={styles.countBadge}>{activeCount}</span>}
           </div>
-          <div>
-            <label htmlFor="filter-date-to" className={styles.dateLabel}>Đến ngày</label>
-            <input
-              id="filter-date-to"
-              type="date"
-              className={styles.dateInput}
-              value={local.dateTo ?? ''}
-              onChange={e => update('dateTo', e.target.value)}
-              min={local.dateFrom}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Apply / Reset */}
-      <div className={styles.btnRow}>
-        <button
-          type="button"
-          className={styles.btnApply}
-          onClick={handleApply}
-          id="filter-apply-btn"
-        >
-          Áp dụng
           {activeCount > 0 && (
-            <span className={styles.filterBadge}>{activeCount}</span>
+            <button type="button" className={styles.resetLink} onClick={handleReset}>
+              Xóa bộ lọc
+            </button>
           )}
-        </button>
-        <button
-          type="button"
-          className={styles.btnReset}
-          onClick={handleReset}
-          id="filter-reset-btn"
-          disabled={activeCount === 0}
-        >
-          Xóa bộ lọc
-        </button>
-      </div>
-    </>
+        </div>
+
+        {/* Tiêu chí 1: Loại tin & Trạng thái */}
+        <fieldset className={styles.section}>
+          <legend className={styles.legend}>1. Loại tin &amp; Trạng thái</legend>
+          <div className={styles.statusGrid}>
+            {STATUS_OPTIONS.map((opt) => {
+              const selected = (local.status ?? '') === opt.value;
+              return (
+                <button
+                  key={opt.value || 'all'}
+                  type="button"
+                  aria-pressed={selected}
+                  className={`${styles.chipBtn} ${selected ? styles[`active_${opt.tone}`] : ''}`}
+                  onClick={() => applyImmediate({ ...local, status: opt.value || undefined })}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {/* Tiêu chí 2: Danh mục đồ vật (6 danh mục chuẩn) */}
+        <div className={styles.section}>
+          <label htmlFor="filter-category" className={styles.legend}>
+            2. Danh mục đồ vật
+          </label>
+          <select
+            id="filter-category"
+            className="form-select"
+            value={local.categoryId ?? ''}
+            onChange={(e) =>
+              applyImmediate({
+                ...local,
+                categoryId: e.target.value ? Number(e.target.value) : undefined,
+              })
+            }
+          >
+            <option value="">Tất cả danh mục ({categories.length})</option>
+            {categories.map((cat) => (
+              <option key={cat.categoryId} value={cat.categoryId}>
+                {cat.categoryName}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Tiêu chí 3: Khu vực / Tòa nhà UTH (Searchable 61 vị trí) */}
+        <div className={styles.section}>
+          <label htmlFor="filter-location" className={styles.legend}>
+            3. Khu vực / Tòa nhà UTH
+          </label>
+          <div className={styles.locSearchBox}>
+            <SearchIcon size={15} className={styles.locSearchIcon} />
+            <input
+              type="search"
+              className={styles.locSearchInput}
+              placeholder="Lọc nhanh tòa nhà, phòng (vd: A201, Thư viện)..."
+              value={locSearch}
+              onChange={(e) => setLocSearch(e.target.value)}
+              aria-label="Tìm nhanh địa điểm trong trường UTH"
+            />
+          </div>
+          <select
+            id="filter-location"
+            className="form-select"
+            value={local.locationId ?? ''}
+            onChange={(e) =>
+              applyImmediate({
+                ...local,
+                locationId: e.target.value ? Number(e.target.value) : undefined,
+              })
+            }
+          >
+            <option value="">Tất cả khu vực ({locations.length} vị trí)</option>
+            {groupedLocations.map(([building, items]) => (
+              <optgroup key={building} label={building}>
+                {items.map((loc) => (
+                  <option key={loc.locationId} value={loc.locationId}>
+                    {loc.floor ? `${loc.floor} — ${loc.roomZone}` : loc.roomZone}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+
+        {/* Tiêu chí 4: Khoảng thời gian (Từ ngày - Đến ngày) */}
+        <fieldset className={styles.section}>
+          <legend className={styles.legend}>4. Khoảng thời gian</legend>
+          <div className={styles.dateGrid}>
+            <div className="form-field">
+              <label htmlFor="filter-from-date" className={styles.subLabel}>
+                Từ ngày
+              </label>
+              <input
+                id="filter-from-date"
+                type="date"
+                max={todayStr}
+                className="form-input"
+                aria-invalid={Boolean(dateError)}
+                value={local.fromDate ?? ''}
+                onChange={(e) => applyImmediate({ ...local, fromDate: e.target.value || undefined })}
+              />
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="filter-to-date" className={styles.subLabel}>
+                Đến ngày
+              </label>
+              <input
+                id="filter-to-date"
+                type="date"
+                max={todayStr}
+                className="form-input"
+                aria-invalid={Boolean(dateError)}
+                value={local.toDate ?? ''}
+                onChange={(e) => applyImmediate({ ...local, toDate: e.target.value || undefined })}
+              />
+            </div>
+          </div>
+          {dateError && (
+            <p className="form-error" role="alert" style={{ marginTop: '0.35rem' }}>
+              {dateError}
+            </p>
+          )}
+        </fieldset>
+
+        <div className={styles.actions}>
+          <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>
+            Áp dụng bộ lọc
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={handleReset}>
+            Đặt lại
+          </button>
+        </div>
+      </form>
+    </search>
   );
 
   return (
     <>
-      {/* ── Desktop sidebar ── */}
-      <aside className={styles.sidebar} aria-label="Bộ lọc bài đăng">
+      <aside className={styles.sidebar} aria-label="Bộ lọc tìm kiếm">
         {content}
       </aside>
 
-      {/* ── Mobile drawer ── */}
       {isDrawerOpen && (
-        <div
-          className={`${styles.drawerOverlay} ${styles.open}`}
-          onClick={onDrawerClose}
-          aria-hidden="true"
-        />
-      )}
-      <div
-        className={`${styles.drawer} ${isDrawerOpen ? styles.open : ''}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Bộ lọc bài đăng"
-        id="filter-drawer"
-      >
-        <div className={styles.drawerHeader}>
-          <span className={styles.drawerTitle}>
-            Bộ lọc
-            {activeCount > 0 && (
-              <span className={styles.filterBadge}>{activeCount}</span>
-            )}
-          </span>
-          <button
-            type="button"
-            className={styles.drawerClose}
-            onClick={onDrawerClose}
-            aria-label="Đóng bộ lọc"
-            id="filter-drawer-close"
-          >
-            ✕
-          </button>
+        <div className={styles.drawerBackdrop} onClick={onDrawerClose}>
+          <div className={styles.drawer} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.drawerTop}>
+              <strong>Bộ lọc nâng cao</strong>
+              <button
+                type="button"
+                className={styles.drawerCloseBtn}
+                onClick={onDrawerClose}
+                aria-label="Đóng bộ lọc"
+              >
+                <CloseIcon size={18} />
+              </button>
+            </div>
+            <div className={styles.drawerBody}>{content}</div>
+          </div>
         </div>
-        <div className={styles.drawerBody}>{content}</div>
-      </div>
+      )}
     </>
   );
 }
 
-// ── FilterTrigger (button to open drawer on mobile) ───────
-export function FilterTrigger({
-  count,
-  onClick,
-}: {
-  count: number;
-  onClick: () => void;
-}) {
+export function FilterTrigger({ count, onClick }: { count: number; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      className={styles.filterTrigger}
-      onClick={onClick}
-      id="filter-drawer-trigger"
-      aria-controls="filter-drawer"
-      aria-expanded={false}
-    >
-      <span aria-hidden="true">⚙️</span>
-      Bộ lọc
-      {count > 0 && <span className={styles.filterBadge}>{count}</span>}
+    <button type="button" className={`btn btn-secondary ${styles.triggerBtn}`} onClick={onClick}>
+      <FilterIcon size={17} />
+      <span>Bộ lọc</span>
+      {count > 0 && <span className={styles.countBadge}>{count}</span>}
     </button>
   );
 }

@@ -1,114 +1,113 @@
-import {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  useCallback,
-  useMemo,
-  type ReactNode,
-} from 'react';
-import type { User, Role } from '@types';
-import { authService } from '@services/authService';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { STORAGE_KEYS, isAdminRole } from '@constants/index';
+import { authService } from '@services/clfsService';
+import type { AuthResponse, AuthState, User } from '@/types';
 
-export interface AuthContextType {
-  user: User | null;
-  token: string | null;
-  isAuthenticated: boolean;
+interface AuthContextValue extends AuthState {
   isAdmin: boolean;
-  isLoading: boolean;
   loginWithGoogle: (idToken: string) => Promise<User>;
+  loginDemoEmail: (email: string) => Promise<User>;
   logout: () => void;
   refreshUser: () => Promise<void>;
 }
 
-export const AuthContext = createContext<AuthContextType | undefined>(undefined);
+const AuthContext = createContext<AuthContextValue | null>(null);
 
-const ADMIN_ROLES: Role[] = ['ADMIN', 'SECURITY', 'SAC'];
+function readInitialAuth(): { user: User | null; token: string | null } {
+  try {
+    const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
+    const rawUser = localStorage.getItem(STORAGE_KEYS.USER);
+    if (token && rawUser) {
+      return { token, user: JSON.parse(rawUser) as User };
+    }
+  } catch {
+    // Ignore storage parse failure
+  }
+  return { user: null, token: null };
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(() => authService.getStoredUser());
-  const [token, setToken] = useState<string | null>(() => authService.getStoredToken());
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const initial = readInitialAuth();
+  const [user, setUser] = useState<User | null>(initial.user);
+  const [token, setToken] = useState<string | null>(initial.token);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const isAdmin = useMemo(() => {
-    if (!user || !user.role) return false;
-    return ADMIN_ROLES.includes(user.role);
-  }, [user]);
-
-  const isAuthenticated = useMemo(() => {
-    return !!token && !!user;
-  }, [token, user]);
+  const persistSession = useCallback((res: AuthResponse) => {
+    localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, res.accessToken);
+    localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(res.user));
+    setToken(res.accessToken);
+    setUser(res.user);
+    return res.user;
+  }, []);
 
   const logout = useCallback(() => {
-    authService.logout();
+    localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
+    localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+    localStorage.removeItem(STORAGE_KEYS.USER);
     setToken(null);
     setUser(null);
   }, []);
 
   const refreshUser = useCallback(async () => {
-    if (!authService.getStoredToken()) {
-      setIsLoading(false);
-      return;
-    }
+    if (!localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN)) return;
     try {
-      const freshUser = await authService.getCurrentUser();
+      const freshUser = await authService.fetchMe();
+      localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(freshUser));
       setUser(freshUser);
     } catch {
-      // If fetching me fails (e.g. token expired/invalid), clear
       logout();
-    } finally {
-      setIsLoading(false);
     }
   }, [logout]);
 
   useEffect(() => {
-    refreshUser();
-  }, [refreshUser]);
-
-  // Listen to session expired event from axios interceptor
-  useEffect(() => {
-    const handleSessionExpired = () => {
-      logout();
-    };
-    window.addEventListener('auth:session-expired', handleSessionExpired);
-    return () => {
-      window.removeEventListener('auth:session-expired', handleSessionExpired);
-    };
-  }, [logout]);
-
-  const loginWithGoogle = useCallback(async (idToken: string) => {
-    setIsLoading(true);
-    try {
-      const authData = await authService.loginWithGoogle(idToken);
-      setToken(authData.accessToken);
-      setUser(authData.user);
-      return authData.user;
-    } finally {
-      setIsLoading(false);
+    if (token) {
+      void refreshUser();
     }
-  }, []);
+  }, [token, refreshUser]);
 
-  const value = useMemo(
-    () => ({
-      user,
-      token,
-      isAuthenticated,
-      isAdmin,
-      isLoading,
-      loginWithGoogle,
-      logout,
-      refreshUser,
-    }),
-    [user, token, isAuthenticated, isAdmin, isLoading, loginWithGoogle, logout, refreshUser]
+  const loginWithGoogle = useCallback(
+    async (idToken: string) => {
+      setIsLoading(true);
+      try {
+        const res = await authService.loginWithGoogleIdToken(idToken);
+        return persistSession(res);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [persistSession],
   );
+
+  const loginDemoEmail = useCallback(
+    async (email: string) => {
+      setIsLoading(true);
+      try {
+        const res = await authService.loginDemoByEmail(email);
+        return persistSession(res);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [persistSession],
+  );
+
+  const value: AuthContextValue = {
+    user,
+    token,
+    isAuthenticated: Boolean(user && token),
+    isLoading,
+    isAdmin: isAdminRole(user?.role),
+    loginWithGoogle,
+    loginDemoEmail,
+    logout,
+    refreshUser,
+  };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-export function useAuth(): AuthContextType {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+  return ctx;
 }

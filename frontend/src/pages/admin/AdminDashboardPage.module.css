@@ -1,0 +1,426 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.pageHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1.25rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-primary-600);
+  margin-bottom: 0.35rem;
+}
+
+.title {
+  font-size: var(--font-size-2xl);
+  color: var(--text-primary);
+  margin-bottom: 0.25rem;
+}
+
+.subtitle {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  max-width: 660px;
+}
+
+.filterBar {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.filterField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 120px;
+}
+
+.filterLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* ── KPI Cards ───────────────────────────────────────────── */
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (min-width: 640px) {
+  .kpiGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .kpiGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.kpiSkeleton {
+  height: 132px;
+}
+
+.kpiCard {
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border-top: 3px solid transparent;
+}
+
+.kpiTeal  { border-top-color: var(--color-primary-500); }
+.kpiAmber { border-top-color: var(--color-warning-solid); }
+.kpiRed   { border-top-color: var(--color-brand-red); }
+.kpiBlue  { border-top-color: var(--color-returned-solid); }
+
+.kpiTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.kpiLabel {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.kpiIcon {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.iconTeal  { background: var(--color-primary-50); color: var(--color-primary-600); }
+.iconAmber { background: var(--color-warning-bg); color: var(--color-warning-text); }
+.iconRed   { background: var(--color-brand-red-bg); color: var(--color-brand-red); }
+.iconBlue  { background: var(--color-returned-bg); color: var(--color-returned-text); }
+
+.kpiValue {
+  font-family: var(--font-heading);
+  font-size: var(--font-size-3xl);
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.15;
+}
+
+.kpiMeta {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.kpiLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-primary-600);
+}
+
+.kpiLink:hover {
+  color: var(--color-primary-700);
+  text-decoration: underline;
+}
+
+/* ── Charts Grid ─────────────────────────────────────────── */
+.chartsGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+}
+
+@media (min-width: 1024px) {
+  .chartsGrid {
+    grid-template-columns: 1.15fr 1fr;
+  }
+}
+
+.chartCard {
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.chartHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.chartTitle {
+  font-size: var(--font-size-lg);
+  color: var(--text-primary);
+  margin-bottom: 0.2rem;
+}
+
+.chartDesc {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 500;
+}
+
+.legendSwatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.swatchLost     { background: var(--color-lost-solid); }
+.swatchFound    { background: var(--color-found-solid); }
+.swatchReturned { background: var(--color-primary-500); }
+
+/* Vertical Grouped Bar Chart */
+.barChart {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.625rem;
+  align-items: end;
+  padding-top: 0.5rem;
+  min-height: 250px;
+}
+
+.barGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  height: 100%;
+}
+
+.barColumns {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  height: 195px;
+  width: 100%;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.barColWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 100%;
+  flex: 1;
+  max-width: 24px;
+}
+
+.barNum {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  line-height: 1;
+}
+
+.barRect {
+  width: 100%;
+  border-radius: 4px 4px 0 0;
+  transition: height var(--transition-normal);
+}
+
+.barLost     { background: var(--color-lost-solid); }
+.barFound    { background: var(--color-found-solid); }
+.barReturned { background: var(--color-primary-500); }
+
+.barXAxis {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.barMonth {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ratePill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-50);
+  color: var(--color-primary-700);
+  border: 1px solid var(--color-primary-200);
+}
+
+/* Horizontal Hotspot List */
+.hotspotList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.hotspotItem {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.hotspotRowTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.hotspotNameWrap {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.rankBadge {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rankAlert {
+  background: var(--color-brand-red-bg);
+  color: var(--color-brand-red);
+  border: 1px solid var(--color-brand-red-border);
+}
+
+.hotspotZone {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.hotspotBuilding {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.hotspotNumbers {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.hotspotNumbers strong {
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+
+.progressTrack {
+  width: 100%;
+  height: 8px;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  border-radius: var(--radius-full);
+}
+
+.fillRed  { background: var(--color-brand-red); }
+.fillTeal { background: var(--color-primary-500); }
+
+/* ── Table Section ───────────────────────────────────────── */
+.tableSection {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.sectionTitle {
+  font-size: var(--font-size-lg);
+  color: var(--text-primary);
+}
+
+.sectionDesc {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.quickNote {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-full);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  border: 1px solid var(--color-warning-border);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}

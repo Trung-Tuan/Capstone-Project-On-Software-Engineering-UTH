@@ -1,349 +1,382 @@
-import { useState } from 'react';
-import { claimService } from '@services/claimService';
-import type { Claim } from '@types';
-import LoadingSpinner from '@components/ui/LoadingSpinner/LoadingSpinner';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { formatDateTimeVN } from '@constants/index';
+import { useAuth } from '@contexts/AuthContext';
+import { useToast } from '@contexts/ToastContext';
+import { adminService, claimService } from '@services/clfsService';
+import type { ClaimRequest } from '@/types';
+import Modal from '@components/ui/Modal/Modal';
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  ImageIcon,
+  InboxIcon,
+  MailIcon,
+  MapPinIcon,
+  PhoneIcon,
+  ShieldCheckIcon,
+  UnlockIcon,
+  UserIcon,
+  XCircleIcon,
+} from '@components/ui/Icons/Icons';
+import styles from './AdminClaimsPage.module.css';
+
+type ClaimFilter = 'PENDING' | 'RESOLVED' | 'ALL';
 
 export default function AdminClaimsPage() {
-  const [postIdInput, setPostIdInput] = useState('');
-  const [claims, setClaims] = useState<Claim[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [actionLoading, setActionLoading] = useState(false);
-  const [searched, setSearched] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const { user } = useAuth();
+  const { showToast } = useToast();
 
-  // Process modal
-  const [selectedClaim, setSelectedClaim] = useState<Claim | null>(null);
-  const [actionType, setActionType] = useState<'ACCEPTED' | 'REJECTED'>('ACCEPTED');
-  const [moderatorNote, setModeratorNote] = useState('');
+  const [claims, setClaims] = useState<ClaimRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<ClaimFilter>('PENDING');
 
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3000);
-  };
+  const [confirmState, setConfirmState] = useState<{
+    claim: ClaimRequest;
+    action: 'ACCEPTED' | 'REJECTED';
+  } | null>(null);
+  const [processing, setProcessing] = useState(false);
+  const [previewImg, setPreviewImg] = useState<string | null>(null);
 
-  const handleSearchClaims = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!postIdInput.trim()) return;
-
+  const loadClaims = async () => {
     setLoading(true);
-    setErrorMsg(null);
-    setSearched(true);
     try {
-      const res = await claimService.getClaimsForPost(Number(postIdInput.trim()));
-      setClaims(res || []);
-    } catch (err: unknown) {
-      const error = err as { message?: string };
-      setErrorMsg(error.message || 'Không thể tải danh sách yêu cầu của bài viết này.');
-      setClaims([]);
+      const list = await adminService.getDisputedClaims();
+      setClaims(list);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleProcessSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedClaim) return;
+  useEffect(() => {
+    loadClaims();
+  }, []);
 
-    const claimId = selectedClaim.claimId || (selectedClaim as any).id;
-    setActionLoading(true);
+  const counts = useMemo(
+    () => ({
+      PENDING: claims.filter((c) => c.status === 'SUBMITTED').length,
+      RESOLVED: claims.filter((c) => c.status !== 'SUBMITTED').length,
+      ALL: claims.length,
+    }),
+    [claims],
+  );
+
+  const visibleClaims = useMemo(() => {
+    if (filter === 'PENDING') return claims.filter((c) => c.status === 'SUBMITTED');
+    if (filter === 'RESOLVED') return claims.filter((c) => c.status !== 'SUBMITTED');
+    return claims;
+  }, [claims, filter]);
+
+  const handleConfirmProcess = async () => {
+    if (!confirmState || !user) return;
+    setProcessing(true);
     try {
-      await claimService.processClaim(Number(claimId), {
-        status: actionType,
-        moderatorNote: moderatorNote.trim() || undefined,
-      });
-      showToast(`Đã ${actionType === 'ACCEPTED' ? 'chấp thuận' : 'từ chối'} yêu cầu xác minh!`);
-      setSelectedClaim(null);
-      setModeratorNote('');
-      await handleSearchClaims();
-    } catch (err: unknown) {
-      const error = err as { message?: string };
-      showToast(`⚠️ Lỗi: ${error.message || 'Không thể xử lý yêu cầu.'}`);
+      await claimService.processClaim(confirmState.claim.claimId, confirmState.action, user);
+      if (confirmState.action === 'ACCEPTED') {
+        showToast(
+          `Đã chấp nhận Claim #${confirmState.claim.claimId}, mở khóa SĐT và chuyển tin sang CLAIMED`,
+          'success',
+        );
+      } else {
+        showToast(`Đã từ chối Claim #${confirmState.claim.claimId}`, 'warning');
+      }
+      setConfirmState(null);
+      await loadClaims();
+    } catch (err) {
+      showToast((err as { message?: string })?.message || 'Không thể xử lý yêu cầu', 'error');
     } finally {
-      setActionLoading(false);
+      setProcessing(false);
     }
   };
 
   return (
-    <div>
-      <div style={{ marginBottom: 'var(--space-6)' }}>
-        <h1 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 700, marginBottom: 'var(--space-1)' }}>
-          Quản lý yêu cầu nhận lại đồ (Claims)
-        </h1>
-        <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-size-sm)' }}>
-          Kiểm tra các yêu cầu đối chiếu tài sản và phê duyệt quyền sở hữu cho bài đăng
-        </p>
+    <div className={`${styles.page} animate-fade-in`}>
+      <header className={styles.pageHeader}>
+        <div>
+          <span className={styles.eyebrow}>
+            <InboxIcon size={15} />
+            Giải quyết tranh chấp &amp; Xác minh Kho trường (UC-11)
+          </span>
+          <h1 className={styles.title}>Yêu cầu Claim cần hỗ trợ xác minh</h1>
+          <p className={styles.subtitle}>
+            Gồm các yêu cầu nhận đồ được người nhặt chuyển giao xử lý tranh chấp (FR-CLM-04) và yêu cầu
+            đối với đồ vật lưu tại Kho Phòng Bảo vệ / Phòng CTSV.
+          </p>
+        </div>
+      </header>
+
+      <div className={styles.tabs} role="tablist" aria-label="Lọc trạng thái Claim">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filter === 'PENDING'}
+          className={`${styles.tabBtn} ${filter === 'PENDING' ? styles.tabActive : ''}`}
+          onClick={() => setFilter('PENDING')}
+        >
+          <span>Đang chờ giải quyết</span>
+          <span className={`${styles.tabCount} ${counts.PENDING > 0 ? styles.countAlert : ''} tabular-nums`}>
+            {counts.PENDING}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filter === 'RESOLVED'}
+          className={`${styles.tabBtn} ${filter === 'RESOLVED' ? styles.tabActive : ''}`}
+          onClick={() => setFilter('RESOLVED')}
+        >
+          <span>Đã xử lý</span>
+          <span className={`${styles.tabCount} tabular-nums`}>{counts.RESOLVED}</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filter === 'ALL'}
+          className={`${styles.tabBtn} ${filter === 'ALL' ? styles.tabActive : ''}`}
+          onClick={() => setFilter('ALL')}
+        >
+          <span>Tất cả</span>
+          <span className={`${styles.tabCount} tabular-nums`}>{counts.ALL}</span>
+        </button>
       </div>
 
-      {toastMsg && (
-        <div style={{
-          position: 'fixed',
-          bottom: 24,
-          right: 24,
-          background: '#0f172a',
-          color: '#fff',
-          padding: '12px 20px',
-          borderRadius: '8px',
-          zIndex: 9999,
-          boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
-        }}>
-          {toastMsg}
-        </div>
-      )}
-
-      {/* Search by Post ID */}
-      <form
-        onSubmit={handleSearchClaims}
-        style={{
-          background: 'var(--bg-card, #fff)',
-          border: '1px solid var(--border-color, #e2e8f0)',
-          borderRadius: '12px',
-          padding: '20px',
-          marginBottom: '24px',
-          display: 'flex',
-          gap: '12px',
-          alignItems: 'center'
-        }}
-      >
-        <div style={{ flex: 1 }}>
-          <label htmlFor="search-post-id" style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
-            Nhập ID bài đăng để xem các yêu cầu Claim gửi tới bài đó:
-          </label>
-          <input
-            id="search-post-id"
-            type="number"
-            placeholder="Ví dụ: 1, 2, 3..."
-            value={postIdInput}
-            onChange={e => setPostIdInput(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '10px 14px',
-              borderRadius: '6px',
-              border: '1px solid #cbd5e1',
-              fontSize: '14px'
-            }}
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={loading || !postIdInput.trim()}
-          style={{
-            alignSelf: 'flex-end',
-            padding: '10px 20px',
-            background: 'var(--color-primary, #0284c7)',
-            color: '#fff',
-            border: 'none',
-            borderRadius: '6px',
-            fontWeight: 600,
-            cursor: 'pointer'
-          }}
-        >
-          {loading ? 'Đang tra cứu…' : '🔍 Tra cứu Claims'}
-        </button>
-      </form>
-
-      {errorMsg && (
-        <div style={{ background: '#fee2e2', color: '#b91c1c', padding: '12px 16px', borderRadius: '8px', marginBottom: '16px' }}>
-          ⚠️ {errorMsg}
-        </div>
-      )}
-
       {loading ? (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-16)' }}>
-          <LoadingSpinner />
-        </div>
-      ) : searched && claims.length === 0 ? (
-        <div style={{
-          background: 'var(--bg-card, #fff)',
-          border: '1px dashed var(--border-color, #cbd5e1)',
-          borderRadius: '12px',
-          padding: '48px 24px',
-          textAlign: 'center',
-          color: 'var(--text-secondary)'
-        }}>
-          Bài đăng #{postIdInput} hiện chưa có yêu cầu Claim nào.
+        <div className={`card ${styles.emptyState}`}>Đang tải danh sách yêu cầu tranh chấp...</div>
+      ) : visibleClaims.length === 0 ? (
+        <div className={`card ${styles.emptyState}`}>
+          <ShieldCheckIcon size={38} className={styles.emptyIcon} />
+          <h2>Không có yêu cầu tranh chấp nào trong mục này</h2>
+          <p>Các hồ sơ tranh chấp hoặc xác minh kho đồ trường sẽ xuất hiện ngay tại đây.</p>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {claims.map(claim => {
-            const isPending = claim.status === 'PENDING';
+        <div className={styles.claimList}>
+          {visibleClaims.map((claim) => {
+            const statusClass =
+              claim.status === 'ACCEPTED'
+                ? 'badge-found'
+                : claim.status === 'REJECTED'
+                  ? 'badge-rejected'
+                  : 'badge-pending';
+            const statusLabel =
+              claim.status === 'ACCEPTED'
+                ? 'Đã chấp nhận'
+                : claim.status === 'REJECTED'
+                  ? 'Đã từ chối'
+                  : 'Đang chờ xác minh';
+
             return (
-              <div
-                key={claim.claimId || (claim as any).id}
-                style={{
-                  background: 'var(--bg-card, #fff)',
-                  border: '1px solid var(--border-color, #e2e8f0)',
-                  borderRadius: '12px',
-                  padding: '20px',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  gap: '20px'
-                }}
-              >
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '8px' }}>
-                    <span style={{
-                      padding: '2px 8px',
-                      borderRadius: '4px',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      background: claim.status === 'ACCEPTED' ? '#dcfce7' : (claim.status === 'REJECTED' ? '#fee2e2' : '#fef3c7'),
-                      color: claim.status === 'ACCEPTED' ? '#15803d' : (claim.status === 'REJECTED' ? '#b91c1c' : '#b45309')
-                    }}>
-                      Trạng thái: {claim.status}
-                    </span>
-                    <span style={{ fontSize: '12px', color: '#64748b' }}>
-                      Gửi lúc: {new Date(claim.createdAt || '').toLocaleString('vi-VN')}
-                    </span>
+              <article key={claim.claimId} className={`card ${styles.claimCard}`}>
+                <div className={styles.cardTop}>
+                  <div className={styles.cardBadges}>
+                    <span className="mono">Claim #{claim.claimId}</span>
+                    <span className={`badge ${statusClass}`}>{statusLabel}</span>
+                    {claim.escalatedToAdmin && (
+                      <span className="badge badge-lost">
+                        <AlertTriangleIcon size={12} />
+                        Tranh chấp chuyển giao
+                      </span>
+                    )}
                   </div>
+                  <span className={styles.timestamp}>Gửi lúc: {formatDateTimeVN(claim.createdAt)}</span>
+                </div>
 
-                  <div style={{ fontSize: '14px', marginBottom: '8px', lineHeight: 1.5 }}>
-                    <strong>Mô tả bằng chứng:</strong> {claim.description}
-                  </div>
-
-                  {claim.contactPhone && (
-                    <div style={{ fontSize: '13px', color: '#0369a1', marginBottom: '8px' }}>
-                      📞 SĐT liên hệ: <strong>{claim.contactPhone}</strong>
+                {/* Linked Post Strip */}
+                <div className={styles.postStrip}>
+                  {claim.postImageUrl ? (
+                    <img src={claim.postImageUrl} alt="" className={styles.postThumb} />
+                  ) : (
+                    <div className={styles.postThumbEmpty} aria-hidden="true">
+                      <ImageIcon size={18} />
                     </div>
                   )}
-
-                  {claim.proofImages && claim.proofImages.length > 0 && (
-                    <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-                      {claim.proofImages.map((img, idx) => (
-                        <img key={idx} src={img} alt="Bằng chứng" style={{ width: '64px', height: '64px', borderRadius: '6px', objectFit: 'cover' }} />
-                      ))}
+                  <div className={styles.postStripBody}>
+                    <Link to={`/posts/${claim.postId}`} className={styles.postTitle}>
+                      {claim.postTitle}
+                    </Link>
+                    <div className={styles.postMeta}>
+                      <span>
+                        <MapPinIcon size={13} /> {claim.postLocationLabel}
+                      </span>
+                      <span>
+                        <UserIcon size={13} /> Người giữ đồ: <strong>{claim.postAuthorName}</strong> ({claim.postAuthorEmail})
+                      </span>
                     </div>
-                  )}
+                  </div>
+                </div>
 
-                  {claim.moderatorNote && (
-                    <div style={{ fontSize: '12px', color: '#475569', background: '#f1f5f9', padding: '6px 12px', borderRadius: '4px', marginTop: '8px' }}>
-                      Ghi chú: {claim.moderatorNote}
+                {/* Escalate Note */}
+                {claim.escalateNote && (
+                  <div className={styles.escalateBox} role="note">
+                    <AlertTriangleIcon size={16} className={styles.escalateIcon} />
+                    <div>
+                      <strong>Lý do chuyển giao / Ghi chú tranh chấp:</strong>
+                      <p>{claim.escalateNote}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Claimant & Proof */}
+                <div className={styles.proofBox}>
+                  <div className={styles.claimantHeader}>
+                    <div>
+                      <span className={styles.labelSmall}>Người gửi yêu cầu nhận lại</span>
+                      <div className={styles.claimantName}>
+                        <strong>{claim.claimantName}</strong>
+                        {claim.claimantStudentId && (
+                          <span className="badge badge-teal mono">MSSV: {claim.claimantStudentId}</span>
+                        )}
+                      </div>
+                      <span className={styles.claimantEmail}>{claim.claimantEmail}</span>
+                    </div>
+                  </div>
+
+                  <div className={styles.proofContent}>
+                    <span className={styles.labelSmall}>Bằng chứng đối chiếu (ProofDescription)</span>
+                    <p>{claim.proofDescription}</p>
+                  </div>
+
+                  {claim.proofAttachmentUrl && (
+                    <div className={styles.proofMedia}>
+                      <button
+                        type="button"
+                        className={styles.proofThumbBtn}
+                        onClick={() => setPreviewImg(claim.proofAttachmentUrl || null)}
+                      >
+                        <img src={claim.proofAttachmentUrl} alt="Ảnh bằng chứng đính kèm" />
+                        <span>Xem phóng to ảnh bằng chứng</span>
+                      </button>
                     </div>
                   )}
                 </div>
 
-                {isPending && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {/* Unlocked Contact Panel when ACCEPTED */}
+                {claim.status === 'ACCEPTED' && (
+                  <div className={styles.contactUnlocked}>
+                    <div className={styles.unlockHeader}>
+                      <UnlockIcon size={16} />
+                      <strong>Thông tin liên hệ đã mở khóa (Đối chiếu trao trả)</strong>
+                    </div>
+                    <div className={styles.contactGrid}>
+                      <div>
+                        <span className={styles.contactRole}>Người giữ đồ ({claim.postAuthorName})</span>
+                        <div className={styles.contactLine}>
+                          <PhoneIcon size={14} />{' '}
+                          <a href={`tel:${claim.postAuthorPhone}`} className="mono">
+                            {claim.postAuthorPhone || 'Chưa cập nhật'}
+                          </a>
+                        </div>
+                        <div className={styles.contactLine}>
+                          <MailIcon size={14} /> <span>{claim.postAuthorEmail}</span>
+                        </div>
+                      </div>
+                      <div>
+                        <span className={styles.contactRole}>Người nhận lại ({claim.claimantName})</span>
+                        <div className={styles.contactLine}>
+                          <PhoneIcon size={14} />{' '}
+                          <a href={`tel:${claim.claimantPhone}`} className="mono">
+                            {claim.claimantPhone || 'Chưa cập nhật'}
+                          </a>
+                        </div>
+                        <div className={styles.contactLine}>
+                          <MailIcon size={14} /> <span>{claim.claimantEmail}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Action Footer */}
+                {claim.status === 'SUBMITTED' && (
+                  <div className={styles.cardActions}>
                     <button
                       type="button"
-                      onClick={() => { setSelectedClaim(claim); setActionType('ACCEPTED'); }}
-                      style={{
-                        padding: '6px 14px',
-                        background: '#10b981',
-                        color: '#fff',
-                        border: 'none',
-                        borderRadius: '6px',
-                        fontSize: '13px',
-                        fontWeight: 600,
-                        cursor: 'pointer'
-                      }}
+                      className="btn btn-success"
+                      onClick={() => setConfirmState({ claim, action: 'ACCEPTED' })}
                     >
-                      ✓ Chấp thuận
+                      <CheckCircleIcon size={16} />
+                      <span>Chấp nhận &amp; Mở khóa SĐT</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setSelectedClaim(claim); setActionType('REJECTED'); }}
-                      style={{
-                        padding: '6px 14px',
-                        background: '#ef4444',
-                        color: '#fff',
-                        border: 'none',
-                        borderRadius: '6px',
-                        fontSize: '13px',
-                        fontWeight: 600,
-                        cursor: 'pointer'
-                      }}
+                      className="btn btn-danger"
+                      onClick={() => setConfirmState({ claim, action: 'REJECTED' })}
                     >
-                      ✕ Từ chối
+                      <XCircleIcon size={16} />
+                      <span>Từ chối yêu cầu</span>
                     </button>
                   </div>
                 )}
-              </div>
+              </article>
             );
           })}
         </div>
       )}
 
-      {/* Process Modal */}
-      {selectedClaim && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgba(0,0,0,0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000
-        }}>
-          <form
-            onSubmit={handleProcessSubmit}
-            style={{
-              background: '#fff',
-              padding: '24px',
-              borderRadius: '12px',
-              maxWidth: '480px',
-              width: '90%',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '16px'
-            }}
-          >
-            <h3 style={{ fontSize: '18px', fontWeight: 700 }}>
-              {actionType === 'ACCEPTED' ? 'Chấp thuận yêu cầu nhận đồ' : 'Từ chối yêu cầu nhận đồ'}
-            </h3>
-            <p style={{ fontSize: '13px', color: '#64748b' }}>
-              {actionType === 'ACCEPTED'
-                ? 'Khi chấp thuận, thông tin liên hệ và trao trả sẽ được chia sẻ an toàn với người gửi yêu cầu.'
-                : 'Vui lòng cung cấp lý do từ chối để thông báo cho người gửi.'}
+      {/* Confirmation Modal */}
+      <Modal
+        isOpen={Boolean(confirmState)}
+        onClose={() => setConfirmState(null)}
+        title={
+          confirmState?.action === 'ACCEPTED'
+            ? 'Xác nhận Chấp nhận yêu cầu nhận đồ'
+            : 'Xác nhận Từ chối yêu cầu nhận đồ'
+        }
+        subtitle={confirmState ? `Claim #${confirmState.claim.claimId} — ${confirmState.claim.postTitle}` : undefined}
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              autoFocus
+              onClick={() => setConfirmState(null)}
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              className={confirmState?.action === 'ACCEPTED' ? 'btn btn-success' : 'btn btn-danger'}
+              disabled={processing}
+              onClick={handleConfirmProcess}
+            >
+              {confirmState?.action === 'ACCEPTED' ? 'Xác nhận Chấp nhận' : 'Xác nhận Từ chối'}
+            </button>
+          </>
+        }
+      >
+        {confirmState?.action === 'ACCEPTED' ? (
+          <div className={styles.confirmBody}>
+            <p>
+              Khi chấp nhận yêu cầu của <strong>{confirmState.claim.claimantName}</strong>, hệ thống sẽ
+              thực hiện đồng bộ theo <strong>BR-CLM-03 &amp; BR-CLM-04</strong>:
             </p>
-            <textarea
-              rows={3}
-              value={moderatorNote}
-              onChange={e => setModeratorNote(e.target.value)}
-              placeholder="Ghi chú phản hồi cho người nhận (nơi hẹn lấy đồ hoặc lý do không khớp thông tin)..."
-              style={{
-                width: '100%',
-                padding: '10px',
-                borderRadius: '6px',
-                border: '1px solid #cbd5e1',
-                fontSize: '14px',
-                fontFamily: 'inherit'
-              }}
-            />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={() => setSelectedClaim(null)}
-                disabled={actionLoading}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: '6px',
-                  border: '1px solid #cbd5e1',
-                  background: '#f8fafc',
-                  cursor: 'pointer'
-                }}
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                disabled={actionLoading}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  background: actionType === 'ACCEPTED' ? '#10b981' : '#ef4444',
-                  color: '#fff',
-                  fontWeight: 600,
-                  cursor: 'pointer'
-                }}
-              >
-                {actionLoading ? 'Đang xử lý…' : 'Xác nhận'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+            <ul className={styles.confirmList}>
+              <li>Mở khóa số điện thoại liên hệ giữa người giữ đồ và người nhận lại.</li>
+              <li>Chuyển trạng thái bài đăng sang <strong>Đã nhận đồ (CLAIMED)</strong>.</li>
+              <li>Tự động từ chối các yêu cầu nhận đồ khác (nếu có) trên cùng bài đăng này.</li>
+            </ul>
+          </div>
+        ) : (
+          <div className={styles.confirmBody}>
+            <p>
+              Bạn chắc chắn muốn <strong>từ chối</strong> yêu cầu nhận đồ của{' '}
+              <strong>{confirmState?.claim.claimantName}</strong>? Trạng thái bài đăng vẫn giữ nguyên để
+              tiếp nhận bằng chứng chính xác hơn từ chủ sở hữu thực sự.
+            </p>
+          </div>
+        )}
+      </Modal>
+
+      {/* Proof Image Lightbox Modal */}
+      <Modal
+        isOpen={Boolean(previewImg)}
+        onClose={() => setPreviewImg(null)}
+        title="Ảnh bằng chứng đính kèm"
+        maxWidth={680}
+      >
+        {previewImg && <img src={previewImg} alt="Ảnh bằng chứng chi tiết" className={styles.lightboxImg} />}
+      </Modal>
     </div>
   );
 }

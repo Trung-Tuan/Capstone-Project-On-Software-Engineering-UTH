@@ -1,248 +1,251 @@
-import { useState, useEffect, useRef, type FormEvent } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import { postService } from '@services/postService';
-import { claimService } from '@services/claimService';
-import { ROUTES, UPLOAD_CONSTRAINTS } from '@constants/index';
-import type { Post } from '@types';
+import { useEffect, useState } from 'react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { ROUTES, UPLOAD_CONSTRAINTS, formatDateTimeVN, formatLocationLabel } from '@constants/index';
+import { useAuth } from '@contexts/AuthContext';
+import { useToast } from '@contexts/ToastContext';
+import { claimService, imageService, postService } from '@services/clfsService';
 import LoadingSpinner from '@components/ui/LoadingSpinner/LoadingSpinner';
+import {
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  CloseIcon,
+  MapPinIcon,
+  ShieldCheckIcon,
+  UploadIcon,
+} from '@components/ui/Icons/Icons';
+import type { Post } from '@/types';
 import styles from './ClaimPage.module.css';
-
-interface ImagePreview {
-  file: File;
-  url: string;
-}
 
 export default function ClaimPage() {
   const { postId } = useParams<{ postId: string }>();
+  const { user, isAuthenticated } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
 
   const [post, setPost] = useState<Post | null>(null);
   const [loading, setLoading] = useState(true);
-  const [description, setDescription] = useState('');
-  const [contactPhone, setContactPhone] = useState('');
-  const [images, setImages] = useState<ImagePreview[]>([]);
+  const [proofDescription, setProofDescription] = useState('');
+  const [proofAttachmentUrl, setProofAttachmentUrl] = useState('');
+  const [proofFileName, setProofFileName] = useState('');
+  const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
-    if (!postId) return;
-    postService.getPostById(postId)
-      .then(setPost)
-      .catch(() => setErrorMsg('Không tìm thấy bài đăng để gửi yêu cầu.'))
-      .finally(() => setLoading(false));
+    let active = true;
+    async function load() {
+      setLoading(true);
+      try {
+        const data = await postService.getPostById(Number(postId));
+        if (active) setPost(data);
+      } catch (err) {
+        if (active) setErrorMsg((err as { message?: string })?.message || 'Không tìm thấy bài đăng');
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
   }, [postId]);
 
-  useEffect(() => {
-    return () => {
-      images.forEach(img => URL.revokeObjectURL(img.url));
-    };
-  }, [images]);
+  if (!isAuthenticated || !user) return <Navigate to={ROUTES.LOGIN} replace />;
+  if (loading) return <LoadingSpinner fullScreen />;
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files) return;
-    const files = Array.from(e.target.files);
-    const valid = files.filter(f => {
-      return (
-        UPLOAD_CONSTRAINTS.ACCEPTED_TYPES.includes(f.type as any) &&
-        f.size <= UPLOAD_CONSTRAINTS.MAX_FILE_SIZE
-      );
-    });
+  if (!post) {
+    return (
+      <div className={`container ${styles.page}`}>
+        <div className="error-summary" role="alert">{errorMsg || 'Bài đăng không tồn tại'}</div>
+        <Link to={ROUTES.POSTS} className="btn btn-primary" style={{ alignSelf: 'flex-start' }}>
+          Về danh sách
+        </Link>
+      </div>
+    );
+  }
 
-    const remaining = UPLOAD_CONSTRAINTS.MAX_FILES - images.length;
-    const toAdd = valid.slice(0, remaining).map(file => ({
-      file,
-      url: URL.createObjectURL(file),
-    }));
-
-    setImages(prev => [...prev, ...toAdd]);
+  const handleUploadProof = async (files: FileList | null) => {
+    if (!files || !files[0]) return;
+    const single = [files[0]];
+    const err = imageService.validateFiles(single, 0);
+    if (err) {
+      setErrorMsg(err);
+      return;
+    }
+    setUploading(true);
+    setErrorMsg('');
+    try {
+      const [uploaded] = await imageService.uploadImages(single);
+      setProofAttachmentUrl(uploaded.imageUrl);
+      setProofFileName(uploaded.originalFileName);
+      showToast('Đã tải ảnh minh chứng thành công', 'success');
+    } catch (e) {
+      setErrorMsg((e as { message?: string })?.message || 'Lỗi tải ảnh minh chứng');
+    } finally {
+      setUploading(false);
+    }
   };
 
-  const removeImage = (index: number) => {
-    setImages(prev => {
-      URL.revokeObjectURL(prev[index].url);
-      return prev.filter((_, i) => i !== index);
-    });
-  };
-
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!postId || !description.trim()) return;
+    setErrorMsg('');
+    const trimmed = proofDescription.trim();
+    if (trimmed.length < 15) {
+      setErrorMsg('Vui lòng nhập mô tả đặc điểm chứng minh quyền sở hữu (tối thiểu 15 ký tự)');
+      return;
+    }
 
     setSubmitting(true);
-    setErrorMsg(null);
     try {
-      let uploadedUrls: string[] = [];
-      if (images.length > 0) {
-        const res = await postService.uploadImages(images.map(img => img.file));
-        uploadedUrls = res.map(item => item.imageUrl);
-      }
-
-      await claimService.createClaim(Number(postId), {
-        description: description.trim(),
-        contactPhone: contactPhone.trim() || undefined,
-        proofImages: uploadedUrls,
-      });
-
-      setSuccess(true);
-    } catch (err: unknown) {
-      const error = err as { response?: { data?: { message?: string } }; message?: string };
-      setErrorMsg(error.response?.data?.message || error.message || 'Gửi yêu cầu nhận lại đồ thất bại.');
+      await claimService.createClaim(
+        {
+          postId: post.postId,
+          proofDescription: trimmed,
+          proofAttachmentUrl: proofAttachmentUrl || undefined,
+        },
+        user,
+      );
+      showToast(
+        'Yêu cầu xác minh (SUBMITTED) đã được gửi kèm thông báo Email tới người nhặt đồ.',
+        'success',
+        'Đã gửi yêu cầu nhận lại đồ',
+      );
+      navigate(ROUTES.MY_CLAIMS);
+    } catch (err) {
+      setErrorMsg((err as { message?: string })?.message || 'Không thể gửi yêu cầu nhận đồ');
     } finally {
       setSubmitting(false);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="container" style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-16)' }}>
-        <LoadingSpinner />
-      </div>
-    );
-  }
-
-  if (success) {
-    return (
-      <div className={`container ${styles.page}`}>
-        <div className={styles.successOverlay}>
-          <div style={{ fontSize: '48px', marginBottom: 'var(--space-4)' }}>🎉</div>
-          <h2 style={{ fontSize: 'var(--font-size-2xl)', marginBottom: 'var(--space-3)' }}>
-            Gửi yêu cầu Claim thành công!
-          </h2>
-          <p style={{ color: 'var(--text-secondary)', marginBottom: 'var(--space-6)' }}>
-            Yêu cầu xác minh của bạn đã được chuyển đến người đăng bài hoặc ban quản trị. Bạn có thể theo dõi trạng thái tại mục "Yêu cầu của tôi".
-          </p>
-          <div style={{ display: 'flex', gap: 'var(--space-3)', justifyContent: 'center' }}>
-            <Link to={ROUTES.MY_CLAIMS} className={styles.submitBtn}>
-              📬 Xem danh sách yêu cầu
-            </Link>
-            <Link to={ROUTES.POSTS} className={styles.backBtn} style={{ display: 'flex', alignItems: 'center' }}>
-              📋 Về danh sách bài đăng
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const blockedReason =
+    post.itemType !== 'FOUND' || post.status !== 'APPROVED'
+      ? 'Chỉ các bài đăng loại Nhặt được (FOUND) đang ở trạng thái Đã duyệt (APPROVED) mới được gửi yêu cầu Claim.'
+      : post.author.userId === user.userId
+        ? 'Bạn không thể gửi yêu cầu nhận đồ trên bài đăng do chính mình tạo.'
+        : null;
 
   return (
     <div className={`container ${styles.page}`}>
-      <div className={styles.topHeader}>
-        <button type="button" className={styles.backBtn} onClick={() => navigate(-1)}>
-          ← Quay lại
-        </button>
-        <h1 className={styles.headerTitle}>Xác minh nhận lại đồ (Claim)</h1>
+      <Link to={`/posts/${post.postId}`} className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }}>
+        <ArrowLeftIcon size={16} /> Quay lại chi tiết bài đăng
+      </Link>
+
+      <div className={styles.header}>
+        <h1 className={styles.title}>Gửi yêu cầu xác minh nhận lại đồ</h1>
+        <p className={styles.subtitle}>
+          Cung cấp đặc điểm nhận dạng riêng biệt để người nhặt đồ đối chiếu. Số điện thoại của hai bên chỉ được mở khóa khi yêu cầu được chấp nhận (ACCEPTED).
+        </p>
       </div>
 
-      {post && (
-        <div className={styles.postSummaryCard}>
-          <div className={styles.postThumb}>
-            {post.imageUrls && post.imageUrls.length > 0 ? (
-              <img src={post.imageUrls[0]} alt={post.title} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }} />
-            ) : (
-              <span>{post.type === 'LOST' ? '🔍' : '🎁'}</span>
-            )}
-          </div>
-          <div className={styles.postSummaryInfo}>
-            <div className={styles.postSummaryTitle}>{post.title}</div>
-            <div className={styles.postSummaryMeta}>
-              <span>{post.type === 'LOST' ? '🚨 Tin mất đồ' : '🎁 Tin nhặt được'}</span>
-              <span>•</span>
-              <span>{typeof post.location === 'object' && post.location !== null ? (post.location as any).buildingName : post.location}</span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {errorMsg && (
-        <div className={styles.errorBanner} style={{ marginBottom: 'var(--space-4)' }}>
-          ⚠️ {errorMsg}
-        </div>
-      )}
-
-      <form className={styles.formCard} onSubmit={handleSubmit}>
-        <div className={styles.formGroup}>
-          <label className={styles.label} htmlFor="claim-desc">
-            Bằng chứng / Mô tả chi tiết xác minh quyền sở hữu *
-          </label>
-          <span className={styles.labelHelper}>
-            Vui lòng mô tả đặc điểm đặc biệt nhận dạng (ví dụ: vết xước, hình nền, phụ kiện đi kèm, đặc điểm bên trong, hóa đơn, v.v.). Tuyệt đối không để lộ mã PIN hay mật khẩu!
+      {/* (1) Read-only Target FOUND Post Summary */}
+      <div className={styles.summaryCard}>
+        <div className={styles.summaryTop}>
+          <span className="badge badge-found">Nhặt được (FOUND)</span>
+          <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+            POST #{post.postId}
           </span>
-          <textarea
-            id="claim-desc"
-            className={styles.textarea}
-            rows={5}
-            required
-            placeholder="Mô tả cụ thể để người giữ đồ hoặc quản trị viên có thể đối chiếu chính xác..."
-            value={description}
-            onChange={e => setDescription(e.target.value)}
-          />
         </div>
-
-        <div className={styles.formGroup}>
-          <label className={styles.label} htmlFor="claim-phone">
-            Số điện thoại liên hệ xác minh (Tùy chọn)
-          </label>
-          <input
-            id="claim-phone"
-            type="tel"
-            className={styles.input}
-            placeholder="0912345678"
-            value={contactPhone}
-            onChange={e => setContactPhone(e.target.value)}
-          />
+        <h2 className={styles.summaryTitle}>{post.title}</h2>
+        <div className={styles.summaryMeta}>
+          <span><MapPinIcon size={14} /> {formatLocationLabel(post.location)}</span>
+          <span>Người nhặt: <strong>{post.author.fullName}</strong></span>
+          <span>Thời điểm nhặt: {formatDateTimeVN(post.incidentDate)}</span>
         </div>
+      </div>
 
-        <div className={styles.formGroup}>
-          <label className={styles.label}>
-            Hình ảnh minh chứng (Tối đa 3 ảnh, ≤ 5MB/ảnh)
-          </label>
-          <span className={styles.labelHelper}>
-            Ảnh hóa đơn mua hàng, ảnh cũ chụp cùng món đồ, hoặc ảnh chụp góc khác để chứng minh.
-          </span>
-          <div
-            className={styles.uploadArea}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <span>📷 Nhấn để chọn ảnh minh chứng</span>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              style={{ display: 'none' }}
-              onChange={handleImageChange}
-            />
+      {blockedReason ? (
+        <div className="error-summary" role="alert">
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <AlertTriangleIcon size={18} />
+            <strong>{blockedReason}</strong>
           </div>
-
-          {images.length > 0 && (
-            <div className={styles.previewGrid}>
-              {images.map((img, idx) => (
-                <div key={idx} className={styles.previewItem}>
-                  <img src={img.url} alt={`Minh chứng ${idx + 1}`} className={styles.previewImg} />
-                  <button
-                    type="button"
-                    className={styles.removeImgBtn}
-                    onClick={() => removeImage(idx)}
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
+        </div>
+      ) : (
+        <form className={styles.formCard} onSubmit={handleSubmit} noValidate>
+          {errorMsg && (
+            <div className="error-summary" role="alert">
+              <div className="error-summary-title">{errorMsg}</div>
             </div>
           )}
-        </div>
 
-        <button
-          type="submit"
-          className={styles.submitBtn}
-          disabled={submitting || !description.trim()}
-        >
-          {submitting ? 'Đang gửi yêu cầu…' : '🚀 Gửi yêu cầu xác minh'}
-        </button>
-      </form>
+          {/* (2) ProofDescription (15..2000 chars) */}
+          <div className="form-field">
+            <label htmlFor="claim-proof" className="form-label">
+              Mô tả bằng chứng sở hữu (ProofDescription) <span className="form-required">*</span>
+            </label>
+            <textarea
+              id="claim-proof"
+              required
+              minLength={15}
+              maxLength={2000}
+              rows={5}
+              className="form-textarea"
+              placeholder="Ví dụ: Vết xước đặc biệt, hình nền màn hình khóa, vật dụng cụ thể bên trong ví/balo, 4 số cuối MSSV hoặc số serial thiết bị..."
+              value={proofDescription}
+              onChange={(e) => {
+                setProofDescription(e.target.value);
+                if (errorMsg) setErrorMsg('');
+              }}
+            />
+            <span className="form-hint tabular-nums">
+              Tối thiểu 15 ký tự, tối đa 2000 ký tự ({proofDescription.trim().length}/2000).
+            </span>
+          </div>
+
+          {/* (3) Single Optional Proof Image (<= 5MB) */}
+          <div className="form-field">
+            <label htmlFor="claim-attachment" className="form-label">
+              Ảnh minh chứng / Hóa đơn mua hàng (Tùy chọn • Tối đa 1 ảnh ≤ 5MB)
+            </label>
+
+            {proofAttachmentUrl ? (
+              <div className={styles.attachmentPreview}>
+                <img src={proofAttachmentUrl} alt={proofFileName || 'Ảnh minh chứng'} className={styles.attachImg} />
+                <div className={styles.attachInfo}>
+                  <strong>{proofFileName || 'Ảnh minh chứng đã tải lên'}</strong>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      setProofAttachmentUrl('');
+                      setProofFileName('');
+                    }}
+                  >
+                    <CloseIcon size={14} /> Xóa ảnh
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className={styles.uploadBox}>
+                <input
+                  id="claim-attachment"
+                  type="file"
+                  accept={UPLOAD_CONSTRAINTS.ACCEPTED_EXTENSIONS}
+                  disabled={uploading}
+                  className={styles.fileInput}
+                  onChange={(e) => {
+                    void handleUploadProof(e.target.files);
+                    e.target.value = '';
+                  }}
+                />
+                <UploadIcon size={24} className={styles.uploadIcon} />
+                <span>{uploading ? 'Đang tải & nén ảnh minh chứng...' : 'Nhấn để chọn ảnh hóa đơn / ảnh chụp cũ (JPG, PNG, WEBP)'}</span>
+              </div>
+            )}
+          </div>
+
+          <div className={styles.actions}>
+            <Link to={`/posts/${post.postId}`} className="btn btn-secondary btn-lg">
+              Hủy
+            </Link>
+            <button type="submit" className="btn btn-success btn-lg" disabled={submitting || uploading}>
+              <ShieldCheckIcon size={18} />
+              {submitting ? 'Đang gửi yêu cầu...' : 'Gửi yêu cầu xác minh'}
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

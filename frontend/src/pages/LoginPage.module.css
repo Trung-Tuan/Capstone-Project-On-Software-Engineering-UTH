@@ -1,19 +1,19 @@
-.container {
+.wrap {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
-  width: 100%;
+  gap: 1.25rem;
 }
 
-.header {
+.headingBlock {
   text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
 }
 
 .title {
   font-size: var(--font-size-2xl);
-  font-weight: 700;
-  color: var(--text-primary);
-  margin-bottom: var(--space-2);
+  font-weight: 800;
 }
 
 .subtitle {
@@ -21,113 +21,107 @@
   color: var(--text-secondary);
 }
 
-.errorBanner {
-  background: var(--color-danger-light, #fee2e2);
-  color: var(--color-danger, #ef4444);
-  border: 1px solid rgba(239, 68, 68, 0.2);
-  border-radius: var(--radius-md);
-  padding: var(--space-3) var(--space-4);
-  font-size: var(--font-size-sm);
+.errorRow {
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
 }
 
-.googleBtnWrapper {
+.form {
   display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 48px;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.googleBtn {
   width: 100%;
 }
 
-.divider {
+.googleSdkMount {
   display: flex;
-  align-items: center;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin: var(--space-2) 0;
+  justify-content: center;
 }
 
-.divider::before,
-.divider::after {
-  content: '';
-  flex: 1;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.divider span {
-  padding: 0 var(--space-3);
-}
-
-.manualBox {
+.demoBox {
+  margin-top: 0.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  background: var(--bg-secondary);
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-color);
+  gap: 0.75rem;
 }
 
-.manualLabel {
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.inputGroup {
+.demoHeader {
   display: flex;
-  gap: var(--space-2);
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-primary-700);
 }
 
-.tokenInput {
-  flex: 1;
-  padding: var(--space-2) var(--space-3);
+.demoGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+}
+
+.demoCard {
+  text-align: left;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.demoCard:hover {
+  border-color: var(--color-primary-400);
+  background: var(--color-primary-50);
+}
+
+.demoLocked {
+  border-color: var(--color-error-border);
+  background: #fff9f9;
+}
+
+.demoLocked:hover {
+  border-color: var(--color-error-solid);
+  background: var(--color-error-bg);
+}
+
+.demoCardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.demoMssv {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.demoName {
   font-size: var(--font-size-sm);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  background: var(--bg-primary);
+  font-weight: 700;
   color: var(--text-primary);
 }
 
-.tokenInput:focus {
-  outline: none;
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px var(--color-primary-light);
-}
-
-.submitBtn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: #fff;
-  background: var(--color-primary);
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background-color var(--transition-fast);
-}
-
-.submitBtn:hover:not(:disabled) {
-  background: var(--color-primary-hover);
-}
-
-.submitBtn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.footerNote {
+.demoEmail {
   font-size: var(--font-size-xs);
   color: var(--text-muted);
-  text-align: center;
-  line-height: 1.5;
+}
+
+@media (min-width: 480px) {
+  .demoGrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }

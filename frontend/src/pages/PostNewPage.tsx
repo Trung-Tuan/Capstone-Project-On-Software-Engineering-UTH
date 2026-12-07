@@ -1,690 +1,516 @@
+import { useMemo, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { ROUTES, UPLOAD_CONSTRAINTS, isAdminRole } from '@constants/index';
+import { useAuth } from '@contexts/AuthContext';
+import { useToast } from '@contexts/ToastContext';
+import { catalogService, imageService, postService } from '@services/clfsService';
 import {
-  useState,
-  useRef,
-  useCallback,
-  useEffect,
-  useId,
-  type ChangeEvent,
-  type FormEvent,
-} from 'react';
-import { useNavigate } from 'react-router-dom';
-import { POST_CATEGORIES, CAMPUS_LOCATIONS, UPLOAD_CONSTRAINTS, ROUTES } from '@constants/index';
-import { postService } from '@services/postService';
-import type { PostType, Category, Location } from '@types';
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  CheckCircleIcon,
+  CloseIcon,
+  ShieldCheckIcon,
+  UploadIcon,
+} from '@components/ui/Icons/Icons';
+import type { ImageUploadResponse, ItemType } from '@/types';
 import styles from './PostNewPage.module.css';
 
-// ── Category emoji map ────────────────────────────────────
-const CATEGORY_META: Record<string, { emoji: string; suggestions: string[] }> = {
-  documents: {
-    emoji: '📄',
-    suggestions: ['Thẻ sinh viên UTH', 'Căn cước công dân (CCCD)', 'Giấy phép lái xe (GPLX)', 'Thẻ xe buýt / Thẻ ngân hàng', 'Bìa hồ sơ học tập'],
-  },
-  wallet: {
-    emoji: '👛',
-    suggestions: ['Ví da nam màu đen', 'Ví nữ cầm tay mini', 'Ví gập màu nâu', 'Ví vải có dây kéo'],
-  },
-  electronics: {
-    emoji: '💻',
-    suggestions: ['Tai nghe không dây', 'Củ sạc / Cáp sạc iPhone', 'Sạc dự phòng', 'Chuột máy tính không dây', 'Điện thoại di động'],
-  },
-  keys: {
-    emoji: '🔑',
-    suggestions: ['Chìa khóa xe máy Honda', 'Chìa khóa xe Yamaha', 'Chùm chìa khóa phòng', 'Smartkey xe máy'],
-  },
-  bags: {
-    emoji: '🎒',
-    suggestions: ['Balo đựng laptop màu đen', 'Túi tote vải canvas', 'Túi đeo chéo mini'],
-  },
-  clothing: {
-    emoji: '👕',
-    suggestions: ['Áo khoác dù', 'Áo khoác đồng phục UTH', 'Mũ bảo hiểm 1/2', 'Kính cận gọng đen'],
-  },
-  jewelry: {
-    emoji: '💍',
-    suggestions: ['Nhẫn bạc', 'Vòng tay kim loại', 'Đồng hồ đeo tay', 'Dây chuyền'],
-  },
-  books: {
-    emoji: '📚',
-    suggestions: ['Giáo trình đại cương', 'Sổ tay ghi chú', 'Sách tiếng Anh', 'Tập bài giảng'],
-  },
-  stationery: {
-    emoji: '✏️',
-    suggestions: ['Hộp bút chì màu xanh', 'Máy tính Casio fx-580VNX', 'Bút ký cao cấp'],
-  },
-  sports: {
-    emoji: '⚽',
-    suggestions: ['Vợt cầu lông', 'Bóng rổ', 'Bình nước thể thao', 'Giày thể thao'],
-  },
-  other: {
-    emoji: '📦',
-    suggestions: ['Cây dù đi mưa', 'Bình giữ nhiệt Lock&Lock', 'Kính râm'],
-  },
-};
-
-const LOCATION_META: Record<string, string> = {
-  library: 'Thư viện',
-  canteen: 'Căng tin',
-  parking: 'Bãi giữ xe',
-  'classroom-a': 'Tòa A',
-  'classroom-b': 'Tòa B',
-  'classroom-c': 'Tòa C',
-  lab: 'Phòng Lab',
-  'sports-ground': 'Sân thể thao',
-  'admin-office': 'Phòng Đào tạo / Hành chính',
-  entrance: 'Cổng trường',
-  other: 'Vị trí khác',
-};
-
-// Danh mục nhạy cảm cần bật cảnh báo bảo mật
-const SENSITIVE_CATEGORIES = new Set(['documents', 'wallet']);
-
-interface ImagePreview {
-  id: string;
-  file: File;
-  url: string;
+interface FormErrors {
+  title?: string;
+  categoryId?: string;
+  locationId?: string;
+  incidentDate?: string;
+  description?: string;
+  images?: string;
 }
 
-interface FormData {
-  type: PostType;
-  category: string;
-  title: string;
-  description: string;
-  location: string;
-  date: string;
-}
-
-function getFormattedDate(offsetDays = 0) {
-  const d = new Date();
-  d.setDate(d.getDate() - offsetDays);
-  return d.toISOString().split('T')[0];
+function getLocalDateTimeMax(): string {
+  const now = new Date();
+  const offset = now.getTimezoneOffset();
+  const local = new Date(now.getTime() - offset * 60_000);
+  return local.toISOString().slice(0, 16);
 }
 
 export default function PostNewPage() {
+  const { user, isAuthenticated } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
-  const galleryInputRef = useRef<HTMLInputElement>(null);
-  const cameraInputRef = useRef<HTMLInputElement>(null);
-  const titleInputRef = useRef<HTMLInputElement>(null);
+  const [searchParams] = useSearchParams();
 
-  const titleId = useId();
-  const descId = useId();
+  const categories = catalogService.getCategories();
+  const locations = catalogService.getLocations();
 
-  const todayStr = getFormattedDate(0);
-  const yesterdayStr = getFormattedDate(1);
+  const initialType: ItemType = searchParams.get('type') === 'FOUND' ? 'FOUND' : 'LOST';
 
-  const [form, setForm] = useState<FormData>({
-    type: 'LOST',
-    category: '',
-    title: '',
-    description: '',
-    location: '',
-    date: todayStr,
-  });
-
-  const [images, setImages] = useState<ImagePreview[]>([]);
-  const [imageError, setImageError] = useState('');
-  const [errors, setErrors] = useState<Partial<Record<keyof FormData, string>>>({});
-  const [hasConfirmedPrivacy, setHasConfirmedPrivacy] = useState(false);
+  const [itemType, setItemType] = useState<ItemType>(initialType);
+  const [title, setTitle] = useState('');
+  const [categoryId, setCategoryId] = useState<string>('');
+  const [locationId, setLocationId] = useState<string>('');
+  const [locSearch, setLocSearch] = useState('');
+  const [incidentDate, setIncidentDate] = useState(getLocalDateTimeMax());
+  const [description, setDescription] = useState('');
+  const [handoverBy, setHandoverBy] = useState('');
+  const [uploadedImages, setUploadedImages] = useState<ImageUploadResponse[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [backendCategories, setBackendCategories] = useState<Category[]>([]);
-  const [backendLocations, setBackendLocations] = useState<Location[]>([]);
+  const [errors, setErrors] = useState<FormErrors>({});
 
-  useEffect(() => {
-    postService.getCategories().then(setBackendCategories).catch(() => {});
-    postService.getLocations().then(setBackendLocations).catch(() => {});
-  }, []);
+  const errorSummaryRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    return () => {
-      images.forEach(img => URL.revokeObjectURL(img.url));
-    };
-  }, [images]);
+  const groupedLocations = useMemo(() => {
+    const q = locSearch.trim().toLowerCase();
+    const filtered = q
+      ? locations.filter((l) =>
+          `${l.buildingName} ${l.floor ?? ''} ${l.roomZone}`.toLowerCase().includes(q),
+        )
+      : locations;
+    const map = new Map<string, typeof locations>();
+    filtered.forEach((loc) => {
+      const arr = map.get(loc.buildingName) ?? [];
+      arr.push(loc);
+      map.set(loc.buildingName, arr);
+    });
+    return Array.from(map.entries());
+  }, [locations, locSearch]);
 
-  // Cảnh báo xuất hiện khi chọn Giấy tờ, Ví HOẶC khi tải ảnh lên
-  const showPrivacyWarning = SENSITIVE_CATEGORIES.has(form.category) || images.length > 0;
+  if (!isAuthenticated || !user) {
+    return <Navigate to={ROUTES.LOGIN} replace />;
+  }
 
-  // Xử lý chọn loại tin
-  const handleTypeSelect = (type: PostType) => {
-    setForm(prev => ({ ...prev, type }));
+  // SRS FR-POST-04: Show prominent yellow privacy warning on FOUND or Giấy tờ (2) / Ví (3)
+  const selectedCatNum = Number(categoryId);
+  const showSensitiveWarning = itemType === 'FOUND' || selectedCatNum === 2 || selectedCatNum === 3;
+  const isStaffAdmin = isAdminRole(user.role);
+
+  const clearFieldError = (field: keyof FormErrors) => {
+    if (errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: undefined }));
+    }
   };
 
-  // Xử lý chọn danh mục
-  const handleCategorySelect = (category: string) => {
-    setForm(prev => ({ ...prev, category }));
-    setErrors(prev => ({ ...prev, category: '' }));
-  };
-
-  // Xử lý chọn nhanh gợi ý tiêu đề (tiết kiệm thời gian gõ phím trên mobile)
-  const handleSuggestionClick = (suggestedTitle: string) => {
-    setForm(prev => ({ ...prev, title: suggestedTitle }));
-    setErrors(prev => ({ ...prev, title: '' }));
-    titleInputRef.current?.focus();
-  };
-
-  // Xử lý chọn địa điểm
-  const handleLocationSelect = (locValue: string) => {
-    setForm(prev => ({ ...prev, location: locValue }));
-    setErrors(prev => ({ ...prev, location: '' }));
-  };
-
-  // Xử lý chọn ngày bằng preset (Hôm nay / Hôm qua)
-  const handleDatePreset = (dateVal: string) => {
-    setForm(prev => ({ ...prev, date: dateVal }));
-    setErrors(prev => ({ ...prev, date: '' }));
-  };
-
-  const handleInputChange = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    const { name, value } = e.target;
-    setForm(prev => ({ ...prev, [name]: value }));
-    setErrors(prev => ({ ...prev, [name]: '' }));
-  };
-
-  // Tải ảnh (Camera hoặc Thư viện)
-  const handleFiles = useCallback((files: FileList | null) => {
-    if (!files) return;
-    setImageError('');
-    const remaining = UPLOAD_CONSTRAINTS.MAX_FILES - images.length;
-    if (remaining <= 0) {
-      setImageError(`Tối đa ${UPLOAD_CONSTRAINTS.MAX_FILES} hình ảnh.`);
+  const handleFileSelection = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    const errMsg = imageService.validateFiles(files, uploadedImages.length);
+    if (errMsg) {
+      setErrors((prev) => ({ ...prev, images: errMsg }));
+      showToast(errMsg, 'error');
       return;
     }
 
-    const accepted: ImagePreview[] = [];
-    Array.from(files).slice(0, remaining).forEach(file => {
-      if (!UPLOAD_CONSTRAINTS.ACCEPTED_TYPES.includes(file.type as never)) {
-        setImageError('Vui lòng chọn ảnh định dạng JPG, PNG hoặc WebP.');
-        return;
-      }
-      if (file.size > UPLOAD_CONSTRAINTS.MAX_FILE_SIZE) {
-        setImageError('Dung lượng mỗi ảnh tối đa 5 MB.');
-        return;
-      }
-      accepted.push({
-        id: `${Date.now()}-${Math.random()}`,
-        file,
-        url: URL.createObjectURL(file),
-      });
-    });
-
-    setImages(prev => [...prev, ...accepted]);
-  }, [images.length]);
-
-  const removeImage = (id: string) => {
-    setImages(prev => {
-      const target = prev.find(img => img.id === id);
-      if (target) URL.revokeObjectURL(target.url);
-      return prev.filter(img => img.id !== id);
-    });
-  };
-
-  // Xác thực nhanh
-  const validate = (): boolean => {
-    const newErrors: Partial<Record<keyof FormData, string>> = {};
-    if (!form.category) newErrors.category = 'Vui lòng chọn 1 danh mục đồ vật.';
-    if (!form.title.trim()) {
-      newErrors.title = 'Vui lòng nhập tên đồ vật.';
-    } else if (form.title.trim().length < 3) {
-      newErrors.title = 'Tên đồ vật tối thiểu 3 ký tự.';
+    setErrors((prev) => ({ ...prev, images: undefined }));
+    setUploading(true);
+    try {
+      const results = await imageService.uploadImages(files);
+      setUploadedImages((prev) => [...prev, ...results]);
+      showToast(`Đã tải lên & tự động nén ${results.length} ảnh thành công`, 'success');
+    } catch (err) {
+      const msg = (err as { message?: string })?.message || 'Lỗi tải ảnh lên hệ thống';
+      setErrors((prev) => ({ ...prev, images: msg }));
+      showToast(msg, 'error');
+    } finally {
+      setUploading(false);
     }
-    if (!form.location) newErrors.location = 'Vui lòng chọn địa điểm trong trường.';
-    if (!form.date) newErrors.date = 'Vui lòng chọn thời gian.';
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = async (e: FormEvent) => {
+  const removeImage = (idx: number) => {
+    setUploadedImages((prev) => prev.filter((_, i) => i !== idx));
+    clearFieldError('images');
+  };
+
+  const validateAll = (): FormErrors => {
+    const next: FormErrors = {};
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) next.title = 'Tiêu đề bài đăng không được để trống';
+    else if (trimmedTitle.length > 255) next.title = 'Tiêu đề bài đăng không được vượt quá 255 ký tự';
+
+    if (!categoryId) next.categoryId = 'Danh mục đồ vật không được để trống';
+    if (!locationId) next.locationId = 'Địa điểm xảy ra sự việc không được để trống';
+
+    if (!incidentDate) {
+      next.incidentDate = 'Thời điểm mất/nhặt đồ không được để trống';
+    } else if (new Date(incidentDate).getTime() > Date.now() + 60_000) {
+      next.incidentDate = 'Thời điểm xảy ra sự việc không được lớn hơn thời điểm hiện tại';
+    }
+
+    if (!description.trim()) next.description = 'Mô tả chi tiết không được để trống';
+    if (uploadedImages.length > UPLOAD_CONSTRAINTS.MAX_FILES) {
+      next.images = 'Mỗi bài đăng chỉ được phép đính kèm tối đa 3 ảnh';
+    }
+    return next;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validate()) {
-      window.scrollTo({ top: 120, behavior: 'smooth' });
+    const validation = validateAll();
+    setErrors(validation);
+
+    if (Object.keys(validation).length > 0) {
+      window.setTimeout(() => errorSummaryRef.current?.focus(), 0);
       return;
     }
 
     setSubmitting(true);
-    setSubmitError(null);
     try {
-      let uploadedUrls: string[] = [];
-      if (images.length > 0) {
-        const filesToUpload = images.map(img => img.file);
-        const uploadResult = await postService.uploadImages(filesToUpload);
-        uploadedUrls = uploadResult.map(r => r.imageUrl);
-      }
+      const created = await postService.createPost(
+        {
+          title: title.trim(),
+          itemType,
+          categoryId: Number(categoryId),
+          locationId: Number(locationId),
+          incidentDate: incidentDate.length === 16 ? `${incidentDate}:00` : incidentDate,
+          description: description.trim(),
+          imageUrls: uploadedImages.map((i) => i.imageUrl),
+          handoverBy: isStaffAdmin && itemType === 'FOUND' ? handoverBy.trim() : undefined,
+        },
+        user,
+      );
 
-      let categoryId = backendCategories.find(c =>
-        c.categoryName.toLowerCase().includes(form.category.toLowerCase()) ||
-        String(c.categoryId) === form.category
-      )?.categoryId;
-      if (!categoryId && backendCategories.length > 0) {
-        categoryId = backendCategories[0].categoryId;
-      }
-      if (!categoryId) categoryId = 1;
-
-      let locationId = backendLocations.find(l =>
-        l.buildingName.toLowerCase().includes(form.location.toLowerCase()) ||
-        l.roomZone.toLowerCase().includes(form.location.toLowerCase()) ||
-        String(l.locationId) === form.location
-      )?.locationId;
-      if (!locationId && backendLocations.length > 0) {
-        locationId = backendLocations[0].locationId;
-      }
-      if (!locationId) locationId = 1;
-
-      await postService.createPost({
-        title: form.title.trim(),
-        itemType: form.type,
-        categoryId,
-        locationId,
-        incidentDate: form.date,
-        description: form.description.trim() || form.title.trim(),
-        imageUrls: uploadedUrls,
-      });
-
-      setSubmitted(true);
-    } catch (err: unknown) {
-      const error = err as { response?: { data?: { message?: string } }; message?: string };
-      const msg = error.response?.data?.message || error.message || 'Đăng bài thất bại. Vui lòng thử lại sau!';
-      setSubmitError(msg);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const statusMsg =
+        created.status === 'APPROVED'
+          ? 'Bài đăng đã được tự động duyệt và hiển thị công khai ngay lập tức.'
+          : 'Bài đăng đã lưu ở trạng thái Chờ kiểm duyệt (PENDING).';
+      showToast(statusMsg, 'success', 'Đăng tin thành công');
+      navigate(`/posts/${created.postId}`);
+    } catch (err) {
+      showToast((err as { message?: string })?.message || 'Không thể tạo bài đăng', 'error');
     } finally {
       setSubmitting(false);
     }
   };
 
-  // Màn hình thành công
-  if (submitted) {
-    return (
-      <div className={styles.page}>
-        <div className={styles.successOverlay}>
-          <div className={styles.successIcon}>🎉</div>
-          <h1 className={styles.successTitle}>Đăng tin thành công!</h1>
-          <p className={styles.successText}>
-            Bài đăng <strong>"{form.title}"</strong> đã được tạo thành công và đang hiển thị để cộng đồng sinh viên UTH hỗ trợ.
-          </p>
-          <div className={styles.successActions}>
-            <button
-              type="button"
-              className={styles.btnPrimaryAction}
-              onClick={() => navigate(ROUTES.POSTS)}
-            >
-              📋 Xem danh sách bài đăng
-            </button>
-            <button
-              type="button"
-              className={styles.btnSecondaryAction}
-              onClick={() => {
-                setSubmitted(false);
-                setForm({
-                  type: 'LOST',
-                  category: '',
-                  title: '',
-                  description: '',
-                  location: '',
-                  date: todayStr,
-                });
-                setImages([]);
-                setHasConfirmedPrivacy(false);
-              }}
-            >
-              ✏️ Đăng tin khác
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const isLost = form.type === 'LOST';
-  const categorySuggestions = form.category ? CATEGORY_META[form.category]?.suggestions || [] : [];
+  const errorEntries = Object.entries(errors).filter(([, v]) => Boolean(v)) as Array<[keyof FormErrors, string]>;
+  const fieldIdMap: Record<keyof FormErrors, string> = {
+    title: 'post-title',
+    categoryId: 'post-category',
+    locationId: 'post-location',
+    incidentDate: 'post-incident-date',
+    description: 'post-description',
+    images: 'post-images',
+  };
 
   return (
-    <div className={styles.page}>
-      {/* ── Top Header ────────────────────────────────────── */}
-      <div className={styles.topHeader}>
-        <button
-          type="button"
-          className={styles.backBtn}
-          onClick={() => navigate(-1)}
-          aria-label="Quay lại"
-        >
-          ←
-        </button>
-        <div className={styles.headerText}>
-          <h1 className={styles.pageTitle}>Đăng tin nhanh</h1>
-          <div className={styles.pageSub}>
-            <span>Hỗ trợ tìm kiếm UTH</span>
-            <span className={styles.timeTag}>⚡ Hoàn thành &lt; 2 phút</span>
-          </div>
-        </div>
+    <div className={`container ${styles.page}`}>
+      <div className={styles.breadcrumb}>
+        <Link to={ROUTES.POSTS} className="btn btn-ghost btn-sm">
+          <ArrowLeftIcon size={16} /> Quay lại danh sách
+        </Link>
       </div>
 
-      <form className={styles.formBody} onSubmit={handleSubmit} noValidate>
-        {submitError && (
-          <div style={{
-            background: 'var(--color-danger-light, #fee2e2)',
-            color: 'var(--color-danger, #ef4444)',
-            border: '1px solid rgba(239, 68, 68, 0.3)',
-            borderRadius: 'var(--radius-md)',
-            padding: 'var(--space-3) var(--space-4)',
-            fontSize: 'var(--font-size-sm)',
-            marginBottom: 'var(--space-4)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 'var(--space-2)'
-          }}>
-            <span>⚠️</span>
-            <span>{submitError}</span>
+      <div className={styles.header}>
+        <h1 className={styles.title}>Đăng tin Mất đồ / Nhặt được</h1>
+        <p className={styles.subtitle}>
+          Hoàn thành biểu mẫu nhanh dưới 2 phút. Thông tin người đăng: <strong>{user.fullName}</strong>{' '}
+          {user.studentId && <span className="mono">({user.studentId})</span>} — số điện thoại của bạn luôn được ẩn công khai.
+        </p>
+      </div>
+
+      {/* Role Auto-Approval Notice (BR-POST-01) */}
+      <div className={isStaffAdmin ? styles.roleNoticeAdmin : styles.roleNoticeStudent}>
+        <ShieldCheckIcon size={18} />
+        <span>
+          {isStaffAdmin
+            ? 'Tài khoản thuộc Ban Quản trị / Bảo vệ / CTSV: bài đăng mới sẽ được tự động duyệt (APPROVED) và hiển thị công khai ngay.'
+            : 'Bài đăng của Sinh viên / Giảng viên mặc định vào trạng thái Chờ duyệt (PENDING) trước khi hiển thị công khai.'}
+        </span>
+      </div>
+
+      {/* Focusable Error Summary (ui-ux-pro-max & WCAG) */}
+      {errorEntries.length > 0 && (
+        <div
+          ref={errorSummaryRef}
+          tabIndex={-1}
+          role="alert"
+          aria-labelledby="post-form-error-title"
+          className="error-summary"
+        >
+          <h2 id="post-form-error-title" className="error-summary-title">
+            Vui lòng kiểm tra lại {errorEntries.length} thông tin chưa hợp lệ:
+          </h2>
+          <ul className="error-summary-list">
+            {errorEntries.map(([field, message]) => (
+              <li key={field}>
+                <a href={`#${fieldIdMap[field]}`}>{message}</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <form className={styles.formCard} onSubmit={handleSubmit} noValidate>
+        {/* (1) Segmented ItemType Selector */}
+        <fieldset className={styles.fieldset}>
+          <legend className="form-label">
+            1. Loại bài đăng <span className="form-required">*</span>
+          </legend>
+          <div className={styles.typeGrid}>
+            <button
+              type="button"
+              aria-pressed={itemType === 'LOST'}
+              className={`${styles.typeOption} ${itemType === 'LOST' ? styles.typeLostActive : ''}`}
+              onClick={() => setItemType('LOST')}
+            >
+              <span className={styles.typeDotLost} aria-hidden="true" />
+              <div>
+                <div className={styles.typeLabel}>Tôi làm mất đồ (LOST)</div>
+                <div className={styles.typeHint}>Đăng tin tìm lại tài sản thất lạc</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={itemType === 'FOUND'}
+              className={`${styles.typeOption} ${itemType === 'FOUND' ? styles.typeFoundActive : ''}`}
+              onClick={() => setItemType('FOUND')}
+            >
+              <span className={styles.typeDotFound} aria-hidden="true" />
+              <div>
+                <div className={styles.typeLabel}>Tôi nhặt được đồ (FOUND)</div>
+                <div className={styles.typeHint}>Thông báo tìm chủ nhân nhận lại đồ</div>
+              </div>
+            </button>
+          </div>
+        </fieldset>
+
+        {/* (3) Mandatory Sensitive Document Warning Banner (SRS FR-POST-04) */}
+        {showSensitiveWarning && (
+          <div className={styles.warningBanner} role="note">
+            <AlertTriangleIcon size={22} className={styles.warningIcon} />
+            <div>
+              <strong className={styles.warningTitle}>
+                Cảnh báo bảo mật thông tin cá nhân (FR-POST-04)
+              </strong>
+              <p className={styles.warningText}>
+                Không chụp rõ số CCCD, Mã số sinh viên (MSSV), số thẻ ngân hàng / mã CVV khi tải ảnh giấy tờ hoặc ví.
+                Với bài <strong>Nhặt được (FOUND)</strong>, hãy giữ kín 1–2 đặc điểm nhận dạng riêng để đối chiếu khi người mất gửi yêu cầu Claim.
+              </p>
+            </div>
           </div>
         )}
-        {/* ── BƯỚC 1: Chọn loại tin ──────────────────────── */}
-        <div className={styles.section}>
-          <div className={styles.sectionTitle}>
-            <span>1. Bạn muốn đăng tin gì?</span>
-          </div>
-          <div className={styles.typeToggle}>
-            <button
-              type="button"
-              className={`${styles.typeBtn} ${isLost ? styles.typeBtnLostActive : ''}`}
-              onClick={() => handleTypeSelect('LOST')}
-              id="btn-select-lost"
-            >
-              <span className={styles.typeBtnEmoji}>🚨</span>
-              <span className={styles.typeBtnLabel}>Mất đồ</span>
-              <span className={styles.typeBtnSub}>Tôi cần tìm lại đồ</span>
-            </button>
 
-            <button
-              type="button"
-              className={`${styles.typeBtn} ${!isLost ? styles.typeBtnFoundActive : ''}`}
-              onClick={() => handleTypeSelect('FOUND')}
-              id="btn-select-found"
-            >
-              <span className={styles.typeBtnEmoji}>🎁</span>
-              <span className={styles.typeBtnLabel}>Nhặt được</span>
-              <span className={styles.typeBtnSub}>Tôi nhặt được đồ</span>
-            </button>
-          </div>
+        {/* (2) Core Metadata */}
+        <div className="form-field">
+          <label htmlFor="post-title" className="form-label">
+            Tiêu đề bài đăng <span className="form-required">*</span>
+          </label>
+          <input
+            id="post-title"
+            name="title"
+            type="text"
+            maxLength={255}
+            required
+            className="form-input"
+            aria-invalid={Boolean(errors.title)}
+            aria-describedby={errors.title ? 'post-title-err' : 'post-title-hint'}
+            placeholder={
+              itemType === 'LOST'
+                ? 'Ví dụ: Làm rơi ví da nâu gần Căn tin Chính CS1'
+                : 'Ví dụ: Nhặt được tai nghe AirPods Pro tại Phòng A201'
+            }
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              clearFieldError('title');
+            }}
+          />
+          <span id="post-title-hint" className="form-hint">
+            Tối đa 255 ký tự ({title.length}/255). Tiêu đề rõ ràng giúp tìm kiếm Full-text chính xác hơn.
+          </span>
+          {errors.title && <span id="post-title-err" className="form-error">{errors.title}</span>}
         </div>
 
-        {/* ── BƯỚC 2: Chọn danh mục ───────────────────────── */}
-        <div className={`${styles.section} ${errors.category ? styles.sectionError : ''}`}>
-          <div className={styles.sectionTitle}>
-            <span>2. Danh mục món đồ *</span>
+        <div className={styles.twoCol}>
+          <div className="form-field">
+            <label htmlFor="post-category" className="form-label">
+              Danh mục đồ vật <span className="form-required">*</span>
+            </label>
+            <select
+              id="post-category"
+              name="categoryId"
+              required
+              className="form-select"
+              aria-invalid={Boolean(errors.categoryId)}
+              value={categoryId}
+              onChange={(e) => {
+                setCategoryId(e.target.value);
+                clearFieldError('categoryId');
+              }}
+            >
+              <option value="">-- Chọn danh mục (6 nhóm chuẩn) --</option>
+              {categories.map((cat) => (
+                <option key={cat.categoryId} value={cat.categoryId}>
+                  {cat.categoryName}
+                </option>
+              ))}
+            </select>
+            {errors.categoryId && <span className="form-error">{errors.categoryId}</span>}
           </div>
-          <div className={styles.categoryGrid}>
-            {POST_CATEGORIES.map(cat => {
-              const meta = CATEGORY_META[cat.value];
-              const isSelected = form.category === cat.value;
-              return (
-                <button
-                  key={cat.value}
-                  type="button"
-                  className={`${styles.catBtn} ${isSelected ? styles.catBtnActive : ''}`}
-                  onClick={() => handleCategorySelect(cat.value)}
-                  id={`cat-btn-${cat.value}`}
-                >
-                  <span className={styles.catBtnEmoji}>{meta?.emoji || '📦'}</span>
-                  <span className={styles.catBtnLabel}>{cat.label}</span>
-                </button>
-              );
-            })}
-          </div>
-          {errors.category && <span className={styles.errorText}>⚠️ {errors.category}</span>}
-        </div>
 
-        {/* ── BƯỚC 3: Tên đồ vật + Gợi ý nhanh ───────────── */}
-        <div className={`${styles.section} ${errors.title ? styles.sectionError : ''}`}>
-          <div className={styles.sectionTitle}>
-            <span>3. Tên đồ vật *</span>
-          </div>
-          <div className={styles.titleInputWrap}>
+          <div className="form-field">
+            <label htmlFor="post-incident-date" className="form-label">
+              Thời điểm mất / nhặt đồ <span className="form-required">*</span>
+            </label>
             <input
-              ref={titleInputRef}
-              id={titleId}
-              name="title"
-              type="text"
-              className={`${styles.titleInput} ${errors.title ? styles.inputError : ''}`}
-              placeholder="VD: Ví da nam màu đen, Thẻ sinh viên, Laptop Dell..."
-              value={form.title}
-              onChange={handleInputChange}
-              maxLength={100}
+              id="post-incident-date"
+              name="incidentDate"
+              type="datetime-local"
+              max={getLocalDateTimeMax()}
+              required
+              className="form-input"
+              aria-invalid={Boolean(errors.incidentDate)}
+              value={incidentDate}
+              onChange={(e) => {
+                setIncidentDate(e.target.value);
+                clearFieldError('incidentDate');
+              }}
             />
-            <span className={styles.charCount}>{form.title.length}/100</span>
+            {errors.incidentDate && <span className="form-error">{errors.incidentDate}</span>}
           </div>
-          {errors.title && <span className={styles.errorText}>⚠️ {errors.title}</span>}
+        </div>
 
-          {/* Gợi ý tên đồ vật theo danh mục (tiết kiệm thời gian trên mobile) */}
-          {categorySuggestions.length > 0 && (
-            <div>
-              <div className={styles.suggestionsLabel}>⚡ Gợi ý chọn nhanh (chạm để điền):</div>
-              <div className={styles.suggestionsRow}>
-                {categorySuggestions.map(sug => (
-                  <button
-                    key={sug}
-                    type="button"
-                    className={styles.suggestionChip}
-                    onClick={() => handleSuggestionClick(sug)}
-                  >
-                    + {sug}
-                  </button>
+        {/* Searchable 61 UTH Campus Locations */}
+        <div className="form-field">
+          <label htmlFor="post-location" className="form-label">
+            Địa điểm trong trường UTH (61 vị trí chuẩn) <span className="form-required">*</span>
+          </label>
+          <input
+            type="search"
+            className="form-input"
+            placeholder="Gõ nhanh để lọc danh sách vị trí (vd: A201, Thư viện, Bãi xe, CS2)..."
+            value={locSearch}
+            onChange={(e) => setLocSearch(e.target.value)}
+            aria-label="Lọc nhanh danh sách 61 địa điểm UTH"
+          />
+          <select
+            id="post-location"
+            name="locationId"
+            required
+            className="form-select"
+            aria-invalid={Boolean(errors.locationId)}
+            value={locationId}
+            onChange={(e) => {
+              setLocationId(e.target.value);
+              clearFieldError('locationId');
+            }}
+          >
+            <option value="">-- Chọn Tòa nhà / Tầng / Phòng học --</option>
+            {groupedLocations.map(([building, items]) => (
+              <optgroup key={building} label={building}>
+                {items.map((loc) => (
+                  <option key={loc.locationId} value={loc.locationId}>
+                    {loc.floor ? `${loc.floor} — ${loc.roomZone}` : loc.roomZone}
+                  </option>
                 ))}
-              </div>
+              </optgroup>
+            ))}
+          </select>
+          {errors.locationId && <span className="form-error">{errors.locationId}</span>}
+        </div>
+
+        {isStaffAdmin && itemType === 'FOUND' && (
+          <div className="form-field">
+            <label htmlFor="post-handover-by" className="form-label">
+              Người bàn giao đồ trực tiếp vào Kho trường (tùy chọn — FR-ADM-02)
+            </label>
+            <input
+              id="post-handover-by"
+              type="text"
+              className="form-input"
+              placeholder="Ví dụ: Nguyễn Văn B (MSSV: 2251120188)"
+              value={handoverBy}
+              onChange={(e) => setHandoverBy(e.target.value)}
+            />
+          </div>
+        )}
+
+        {/* (4) Multi-file Image Dropzone (0..3 images, <= 5MB, auto compress) */}
+        <div className="form-field">
+          <label htmlFor="post-images" className="form-label">
+            Hình ảnh đính kèm ({uploadedImages.length}/{UPLOAD_CONSTRAINTS.MAX_FILES} ảnh)
+          </label>
+
+          <div className={styles.dropzone}>
+            <input
+              id="post-images"
+              type="file"
+              accept={UPLOAD_CONSTRAINTS.ACCEPTED_EXTENSIONS}
+              multiple
+              disabled={uploading || uploadedImages.length >= UPLOAD_CONSTRAINTS.MAX_FILES}
+              className={styles.fileInput}
+              onChange={(e) => {
+                void handleFileSelection(e.target.files);
+                e.target.value = '';
+              }}
+            />
+            <UploadIcon size={28} className={styles.dropIcon} />
+            <div className={styles.dropText}>
+              {uploading
+                ? 'Đang kiểm tra định dạng & nén ảnh (≤ 1280px, JPEG 0.75)...'
+                : uploadedImages.length >= UPLOAD_CONSTRAINTS.MAX_FILES
+                  ? 'Đã đạt giới hạn tối đa 3 ảnh / bài đăng'
+                  : 'Chọn hoặc kéo thả tối đa 3 ảnh (JPG, JPEG, PNG, WEBP • ≤ 5MB/ảnh)'}
             </div>
-          )}
-        </div>
-
-        {/* ── BƯỚC 4: Địa điểm & Thời gian ────────────────── */}
-        <div className={`${styles.section} ${errors.location || errors.date ? styles.sectionError : ''}`}>
-          <div className={styles.sectionTitle}>
-            <span>4. Địa điểm &amp; Thời gian *</span>
+            <span className="form-hint">Ảnh được tự động thu phóng &amp; nén trên server trước khi lưu.</span>
           </div>
+          {errors.images && <span className="form-error">{errors.images}</span>}
 
-          <div style={{ marginBottom: 'var(--space-3)' }}>
-            <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)' }}>
-              VỊ TRÍ TẠI UTH:
-            </span>
-          </div>
-          <div className={styles.locationGrid}>
-            {CAMPUS_LOCATIONS.map(loc => {
-              const isSelected = form.location === loc.value;
-              return (
-                <button
-                  key={loc.value}
-                  type="button"
-                  className={`${styles.locationChip} ${isSelected ? styles.locationChipActive : ''}`}
-                  onClick={() => handleLocationSelect(loc.value)}
-                >
-                  {isSelected ? '✓ ' : ''}{loc.label}
-                </button>
-              );
-            })}
-          </div>
-          {errors.location && <span className={styles.errorText}>⚠️ {errors.location}</span>}
-
-          <div style={{ marginTop: 'var(--space-4)', marginBottom: 'var(--space-2)' }}>
-            <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)' }}>
-              THỜI GIAN XẢY RA:
-            </span>
-          </div>
-          <div className={styles.dateRow}>
-            <button
-              type="button"
-              className={`${styles.datePresetBtn} ${form.date === todayStr ? styles.datePresetActive : ''}`}
-              onClick={() => handleDatePreset(todayStr)}
-            >
-              📅 Hôm nay
-            </button>
-            <button
-              type="button"
-              className={`${styles.datePresetBtn} ${form.date === yesterdayStr ? styles.datePresetActive : ''}`}
-              onClick={() => handleDatePreset(yesterdayStr)}
-            >
-              📅 Hôm qua
-            </button>
-          </div>
-          <input
-            name="date"
-            type="date"
-            className={styles.dateInput}
-            value={form.date}
-            onChange={handleInputChange}
-            max={todayStr}
-          />
-          {errors.date && <span className={styles.errorText}>⚠️ {errors.date}</span>}
-        </div>
-
-        {/* ── BƯỚC 5: Tải ảnh đồ vật (Tùy chọn) ────────────── */}
-        <div className={styles.section}>
-          <div className={styles.sectionTitle}>
-            <span>5. Hình ảnh đồ vật (Tùy chọn - Tối đa 3 ảnh)</span>
-          </div>
-
-          {/* Hidden inputs cho camera vs gallery */}
-          <input
-            ref={galleryInputRef}
-            type="file"
-            accept={UPLOAD_CONSTRAINTS.ACCEPTED_EXTENSIONS}
-            multiple
-            style={{ display: 'none' }}
-            onChange={e => handleFiles(e.target.files)}
-          />
-          <input
-            ref={cameraInputRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            style={{ display: 'none' }}
-            onChange={e => handleFiles(e.target.files)}
-          />
-
-          <div className={styles.uploadBtnRow}>
-            <button
-              type="button"
-              className={styles.uploadBtn}
-              onClick={() => cameraInputRef.current?.click()}
-              id="btn-upload-camera"
-            >
-              <span className={styles.uploadBtnIcon}>📸</span>
-              <span>Chụp ảnh ngay</span>
-            </button>
-
-            <button
-              type="button"
-              className={styles.uploadBtn}
-              onClick={() => galleryInputRef.current?.click()}
-              id="btn-upload-gallery"
-            >
-              <span className={styles.uploadBtnIcon}>🖼️</span>
-              <span>Chọn từ album</span>
-            </button>
-          </div>
-
-          {/* Previews */}
-          {images.length > 0 && (
-            <div className={styles.imagePreviewsRow}>
-              {images.map(img => (
-                <div key={img.id} className={styles.imagePreviewItem}>
-                  <img src={img.url} alt="Preview" className={styles.previewImg} />
+          {uploadedImages.length > 0 && (
+            <div className={styles.previewGrid}>
+              {uploadedImages.map((img, idx) => (
+                <div key={`${img.originalFileName}-${idx}`} className={styles.previewCard}>
+                  <img src={img.imageUrl} alt={img.originalFileName} className={styles.previewImg} />
+                  <div className={styles.previewMeta}>
+                    <span className={styles.previewName}>{img.originalFileName}</span>
+                    <span className="badge badge-teal mono">{img.compressionRatio}</span>
+                  </div>
                   <button
                     type="button"
                     className={styles.removeImgBtn}
-                    onClick={() => removeImage(img.id)}
-                    aria-label="Xóa ảnh"
+                    onClick={() => removeImage(idx)}
+                    aria-label={`Xóa ảnh ${img.originalFileName}`}
                   >
-                    ✕
+                    <CloseIcon size={14} />
                   </button>
                 </div>
               ))}
             </div>
           )}
-
-          {imageError && <div className={styles.imageError}>⚠️ {imageError}</div>}
-          <div className={styles.imageHint}>
-            💡 Mẹo: Chụp rõ các góc hoặc đặc điểm nhận diện đặc trưng (màu sắc, vết trầy, sticker...)
-          </div>
         </div>
 
-        {/* ── BƯỚC 6: Mô tả chi tiết (Tùy chọn) ────────────── */}
-        <div className={styles.section}>
-          <div className={styles.sectionTitle}>
-            <span>6. Mô tả thêm đặc điểm nhận dạng</span>
-          </div>
+        {/* (5) Detailed Description */}
+        <div className="form-field">
+          <label htmlFor="post-description" className="form-label">
+            Mô tả chi tiết <span className="form-required">*</span>
+          </label>
           <textarea
-            id={descId}
+            id="post-description"
             name="description"
-            rows={3}
-            className={styles.descTextarea}
-            placeholder="Mô tả cụ thể màu sắc, vết trầy xước, ốp lưng, móc khóa... để dễ xác minh chính chủ"
-            value={form.description}
-            onChange={handleInputChange}
+            required
+            rows={5}
+            className="form-textarea"
+            aria-invalid={Boolean(errors.description)}
+            placeholder={
+              itemType === 'LOST'
+                ? 'Mô tả màu sắc, nhãn hiệu, đặc điểm nhận dạng, thời gian & hoàn cảnh làm mất...'
+                : 'Mô tả sơ bộ món đồ nhặt được và nơi đang giữ. Giữ lại vài chi tiết đặc biệt để xác minh chủ nhân...'
+            }
+            value={description}
+            onChange={(e) => {
+              setDescription(e.target.value);
+              clearFieldError('description');
+            }}
           />
+          {errors.description && <span className="form-error">{errors.description}</span>}
         </div>
 
-        {/* ── CẢNH BÁO AN TOÀN THÔNG TIN CÁ NHÂN ───────────── */}
-        {showPrivacyWarning && (
-          <div className={styles.privacyWarning} role="alert">
-            <div className={styles.privacyHeader}>
-              <span className={styles.privacyIcon}>🛡️</span>
-              <div>
-                <div className={styles.privacyTitle}>
-                  CẢNH BÁO BẢO MẬT THÔNG TIN CÁ NHÂN (CCCD &amp; NGÂN HÀNG)
-                </div>
-                <div className={styles.privacyText}>
-                  Bạn đang chọn danh mục nhạy cảm (Giấy tờ / Ví tiền) hoặc tải hình ảnh lên hệ thống:
-                </div>
-              </div>
-            </div>
-
-            <ul className={styles.privacyRules}>
-              <li>
-                <span>🚫</span>
-                <span><strong>Tuyệt đối KHÔNG</strong> chụp rõ 12 số CCCD/CMND, ngày tháng năm sinh hoặc số thẻ tín dụng/ATM.</span>
-              </li>
-              <li>
-                <span>✂️</span>
-                <span>Vui lòng che/làm mờ 6 số cuối CCCD hoặc dùng ngón tay che mã bảo mật CVV trước khi chụp ảnh.</span>
-              </li>
-              <li>
-                <span>🔐</span>
-                <span>Hệ thống UTH cam kết bảo vệ danh tính và bảo mật thông tin tài sản cho toàn thể sinh viên.</span>
-              </li>
-            </ul>
-
-            <label className={styles.privacyCheckRow}>
-              <input
-                type="checkbox"
-                checked={hasConfirmedPrivacy}
-                onChange={e => setHasConfirmedPrivacy(e.target.checked)}
-                style={{ marginTop: '2px', accentColor: 'var(--color-primary-500)', width: '16px', height: '16px' }}
-              />
-              <span>Tôi xác nhận không để lộ số CCCD, thẻ ngân hàng hoặc thông tin mật của người khác trên bài đăng này.</span>
-            </label>
-          </div>
-        )}
-
-        {/* ── Sticky Bottom Bar cho Mobile ─────────────────── */}
-        <div className={styles.stickyBottomBar}>
-          <div className={styles.bottomBarInner}>
-            <div className={styles.bottomSummary}>
-              <div className={styles.bottomSummaryTitle}>
-                <span>{isLost ? '🚨 Mất đồ' : '🎁 Nhặt được'}</span>
-                <span>·</span>
-                <span>{form.category ? POST_CATEGORIES.find(c => c.value === form.category)?.label : 'Chưa chọn loại'}</span>
-              </div>
-              <span className={styles.bottomSummarySub}>
-                {form.location ? LOCATION_META[form.location] || form.location : 'Chưa chọn vị trí'}
-              </span>
-            </div>
-
-            <button
-              type="submit"
-              className={styles.submitBtn}
-              disabled={submitting}
-              id="btn-submit-post"
-            >
-              {submitting ? 'Đang đăng tin…' : '🚀 Đăng tin ngay'}
-            </button>
-          </div>
+        <div className={styles.submitRow}>
+          <Link to={ROUTES.POSTS} className="btn btn-secondary btn-lg">
+            Hủy bỏ
+          </Link>
+          <button type="submit" className="btn btn-primary btn-lg" disabled={submitting || uploading}>
+            <CheckCircleIcon size={18} />
+            {submitting ? 'Đang gửi bài đăng...' : 'Gửi bài đăng'}
+          </button>
         </div>
       </form>
     </div>

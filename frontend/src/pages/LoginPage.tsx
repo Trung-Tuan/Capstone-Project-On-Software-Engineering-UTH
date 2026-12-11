@@ -34,27 +34,61 @@ export default function LoginPage() {
   const googleBtnRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || !googleBtnRef.current || !window.google?.accounts?.id) return;
-    window.google.accounts.id.initialize({
-      client_id: GOOGLE_CLIENT_ID,
-      callback: async (res) => {
-        if (!res.credential) return;
-        setErrorMsg('');
-        try {
-          const user = await loginWithGoogle(res.credential);
-          showToast(`Chào mừng ${user.fullName} đã đăng nhập!`, 'success');
-          navigate(isAdminRole(user.role) ? ROUTES.ADMIN : ROUTES.HOME);
-        } catch (err) {
-          setErrorMsg((err as { message?: string })?.message || 'Đăng nhập Google thất bại');
-        }
-      },
-    });
-    window.google.accounts.id.renderButton(googleBtnRef.current, {
-      theme: 'outline',
-      size: 'large',
-      width: '100%',
-      text: 'signin_with',
-    });
+    if (!GOOGLE_CLIENT_ID) return;
+
+    let cancelled = false;
+    let rendered = false;
+
+    const tryInitGoogleButton = () => {
+      if (cancelled || rendered || !googleBtnRef.current || !window.google?.accounts?.id) {
+        return false;
+      }
+
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: async (res) => {
+          if (!res.credential) return;
+          setErrorMsg('');
+          try {
+            const user = await loginWithGoogle(res.credential);
+            showToast(`Chào mừng ${user.fullName} đã đăng nhập!`, 'success');
+            navigate(isAdminRole(user.role) ? ROUTES.ADMIN : ROUTES.HOME);
+          } catch (err) {
+            setErrorMsg((err as { message?: string })?.message || 'Đăng nhập Google thất bại');
+          }
+        },
+      });
+
+      const containerWidth = googleBtnRef.current.clientWidth || 360;
+      const btnWidth = Math.min(Math.max(containerWidth, 240), 400);
+      googleBtnRef.current.innerHTML = '';
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: btnWidth,
+        text: 'signin_with',
+      });
+      rendered = true;
+      return true;
+    };
+
+    if (tryInitGoogleButton()) return;
+
+    const timer = window.setInterval(() => {
+      if (tryInitGoogleButton()) {
+        window.clearInterval(timer);
+      }
+    }, 150);
+
+    const stopTimer = window.setTimeout(() => {
+      window.clearInterval(timer);
+    }, 15000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.clearTimeout(stopTimer);
+    };
   }, [loginWithGoogle, navigate, showToast]);
 
   const handleEmailSignIn = async (e: React.FormEvent) => {

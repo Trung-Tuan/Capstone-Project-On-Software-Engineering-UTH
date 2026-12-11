@@ -7,7 +7,9 @@ spring:
   application:
     name: capstone-backend
   config:
-    import: optional:file:.env[.properties]
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:backend/.env[.properties]
 
   servlet:
     multipart:

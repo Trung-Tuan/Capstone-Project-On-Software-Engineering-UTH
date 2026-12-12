@@ -5,7 +5,6 @@ import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
 import com.uth.capstone.dto.request.GoogleLoginRequest;
-import com.uth.capstone.dto.request.SchoolEmailLoginRequest;
 import com.uth.capstone.dto.request.UpdateProfileRequest;
 import com.uth.capstone.dto.response.AuthResponse;
 import com.uth.capstone.dto.response.UserResponse;
@@ -19,6 +18,7 @@ import com.uth.capstone.security.CustomUserDetails;
 import com.uth.capstone.security.JwtTokenProvider;
 import com.uth.capstone.security.SchoolEmailValidator;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -32,8 +32,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Service xử lý xác thực Google Identity Services (OAuth2), kiểm tra email trường và cấp phát JWT.
+ * Service xử lý xác thực thuần Google Identity Services (OAuth2 / OIDC),
+ * ràng buộc Audience (GOOGLE_CLIENT_ID), kiểm tra email trường (@ut.edu.vn / @uth.edu.vn)
+ * và cấp phát JWT Access Token.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -55,11 +58,12 @@ public class AuthService {
                 ? payload.getEmail().trim().toLowerCase(Locale.ROOT)
                 : null;
 
-        if (!StringUtils.hasText(email) || Boolean.FALSE.equals(payload.getEmailVerified())) {
+        // Bắt buộc email phải tồn tại và đã được Google xác minh (email_verified == true)
+        if (!StringUtils.hasText(email) || !Boolean.TRUE.equals(payload.getEmailVerified())) {
             throw new AppException(ErrorCode.INVALID_GOOGLE_TOKEN);
         }
 
-        // Kiểm tra ràng buộc đuôi email trường (@ut.edu.vn)
+        // Kiểm tra ràng buộc đuôi email trường (@ut.edu.vn / @uth.edu.vn)
         if (!schoolEmailValidator.isValidSchoolEmail(email)) {
             throw new AppException(ErrorCode.INVALID_SCHOOL_EMAIL);
         }
@@ -69,61 +73,23 @@ public class AuthService {
                 ? googleName.trim()
                 : email.substring(0, email.indexOf('@'));
 
+        // Just-In-Time Provisioning sau khi đã xác thực chữ ký Google OAuth2 hợp lệ
         User user = userRepository.findByEmail(email)
                 .orElseGet(() -> createNewUser(email, fullName));
 
-        // Chặn đăng nhập nếu tài khoản đã bị khóa (FR-ADM-04)
+        // Chặn đăng nhập ngay nếu tài khoản đã bị khóa (FR-ADM-04)
         if (user.getStatus() == UserStatus.LOCKED) {
             throw new AppException(ErrorCode.USER_LOCKED);
         }
 
-        if (StringUtils.hasText(fullName) && !fullName.equals(user.getFullName())) {
+        // Chỉ đồng bộ tên từ Google nếu hồ sơ chưa có tên (không ghi đè tên user tự chỉnh sửa)
+        if (!StringUtils.hasText(user.getFullName()) && StringUtils.hasText(fullName)) {
             user.setFullName(fullName);
             user = userRepository.save(user);
         }
 
         String accessToken = jwtTokenProvider.generateToken(user);
 
-        return AuthResponse.builder()
-                .accessToken(accessToken)
-                .tokenType("Bearer")
-                .expiresIn(jwtTokenProvider.getJwtExpirationMs() / 1000)
-                .user(toUserResponse(user))
-                .build();
-    }
-
-    @Transactional
-    public AuthResponse authenticateWithSchoolEmail(SchoolEmailLoginRequest request) {
-        String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
-        if (!schoolEmailValidator.isValidSchoolEmail(email)) {
-            throw new AppException(ErrorCode.INVALID_SCHOOL_EMAIL);
-        }
-
-        String defaultName = StringUtils.hasText(request.getFullName())
-                ? request.getFullName().trim()
-                : email.substring(0, email.indexOf('@'));
-
-        User user = userRepository.findByEmail(email)
-                .orElseGet(() -> createNewUser(email, defaultName));
-
-        if (user.getStatus() == UserStatus.LOCKED) {
-            throw new AppException(ErrorCode.USER_LOCKED);
-        }
-
-        boolean changed = false;
-        if (StringUtils.hasText(request.getFullName()) && !request.getFullName().trim().equals(user.getFullName())) {
-            user.setFullName(request.getFullName().trim());
-            changed = true;
-        }
-        if (StringUtils.hasText(request.getPhoneNumber()) && !StringUtils.hasText(user.getPhoneNumber())) {
-            user.setPhoneNumber(request.getPhoneNumber().trim());
-            changed = true;
-        }
-        if (changed) {
-            user = userRepository.save(user);
-        }
-
-        String accessToken = jwtTokenProvider.generateToken(user);
         return AuthResponse.builder()
                 .accessToken(accessToken)
                 .tokenType("Bearer")
@@ -174,17 +140,21 @@ public class AuthService {
     }
 
     private GoogleIdToken.Payload verifyGoogleIdToken(String idTokenString) {
+        // Bắt buộc phải cấu hình GOOGLE_CLIENT_ID để ràng buộc Audience (aud), tránh token từ ứng dụng khác lọt vào
+        if (!StringUtils.hasText(googleClientId)) {
+            log.error("GOOGLE_CLIENT_ID chưa được cấu hình trong backend/.env — từ chối xác thực Google ID Token.");
+            throw new AppException(ErrorCode.INVALID_GOOGLE_TOKEN);
+        }
+
         try {
-            GoogleIdTokenVerifier.Builder builder = new GoogleIdTokenVerifier.Builder(
+            GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(
                     new NetHttpTransport(),
                     GsonFactory.getDefaultInstance()
-            );
+            )
+                    .setAudience(Collections.singletonList(googleClientId.trim()))
+                    .build();
 
-            if (StringUtils.hasText(googleClientId)) {
-                builder.setAudience(Collections.singletonList(googleClientId.trim()));
-            }
-
-            GoogleIdToken googleIdToken = builder.build().verify(idTokenString);
+            GoogleIdToken googleIdToken = verifier.verify(idTokenString);
             if (googleIdToken == null || googleIdToken.getPayload() == null) {
                 throw new AppException(ErrorCode.INVALID_GOOGLE_TOKEN);
             }

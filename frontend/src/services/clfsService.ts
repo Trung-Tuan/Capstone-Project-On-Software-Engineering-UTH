@@ -58,24 +58,11 @@ function normalizeClaimMedia(claim: ClaimRequest): ClaimRequest {
   };
 }
 
-// ── 1. AUTHENTICATION SERVICE (UC-03 — 100% Real DB) ─────
+// ── 1. AUTHENTICATION SERVICE (UC-03 — Pure Google OAuth 2.0) ─
 export const authService = {
   async loginWithGoogleIdToken(idToken: string): Promise<AuthResponse> {
     const { data } = await axiosClient.post<ApiResponse<AuthResponse>>(AUTH_ENDPOINTS.GOOGLE_LOGIN, {
       idToken,
-    });
-    return data.result;
-  },
-
-  async loginWithSchoolEmail(payload: {
-    email: string;
-    fullName?: string;
-    phoneNumber?: string;
-  }): Promise<AuthResponse> {
-    const { data } = await axiosClient.post<ApiResponse<AuthResponse>>(AUTH_ENDPOINTS.EMAIL_LOGIN, {
-      email: payload.email.trim(),
-      fullName: payload.fullName?.trim() || undefined,
-      phoneNumber: payload.phoneNumber?.trim() || undefined,
     });
     return data.result;
   },

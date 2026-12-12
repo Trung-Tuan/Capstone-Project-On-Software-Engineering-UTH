@@ -6,7 +6,6 @@ import type { AuthResponse, AuthState, User } from '@/types';
 interface AuthContextValue extends AuthState {
   isAdmin: boolean;
   loginWithGoogle: (idToken: string) => Promise<User>;
-  loginWithEmail: (payload: { email: string; fullName?: string; phoneNumber?: string }) => Promise<User>;
   updateProfile: (payload: { fullName?: string; phoneNumber?: string }) => Promise<User>;
   logout: () => void;
   refreshUser: () => Promise<void>;
@@ -83,19 +82,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [persistSession],
   );
 
-  const loginWithEmail = useCallback(
-    async (payload: { email: string; fullName?: string; phoneNumber?: string }) => {
-      setIsLoading(true);
-      try {
-        const res = await authService.loginWithSchoolEmail(payload);
-        return persistSession(res);
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [persistSession],
-  );
-
   const updateProfile = useCallback(async (payload: { fullName?: string; phoneNumber?: string }) => {
     const updated = await authService.updateProfile(payload);
     localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(updated));
@@ -110,7 +96,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isLoading,
     isAdmin: isAdminRole(user?.role),
     loginWithGoogle,
-    loginWithEmail,
     updateProfile,
     logout,
     refreshUser,

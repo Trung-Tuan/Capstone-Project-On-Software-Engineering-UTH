@@ -1,7 +1,6 @@
 // ── Synchronized 100% with Spring Boot Backend REST APIs ─
 export const AUTH_ENDPOINTS = {
   GOOGLE_LOGIN: '/auth/google',
-  EMAIL_LOGIN:  '/auth/login',
   ME:           '/auth/me',
 } as const;
 

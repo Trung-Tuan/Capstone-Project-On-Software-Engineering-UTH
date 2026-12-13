@@ -8,6 +8,7 @@ import com.uth.capstone.entity.Location;
 import com.uth.capstone.exception.AppException;
 import com.uth.capstone.exception.ErrorCode;
 import com.uth.capstone.repository.CategoryRepository;
+import com.uth.capstone.repository.ItemPostRepositoryImpl;
 import com.uth.capstone.repository.LocationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
@@ -80,7 +81,7 @@ public class CatalogService {
     @Transactional
     public PostResponse.LocationInfo createLocation(LocationRequest request) {
         String building = request.getBuildingName().trim();
-        String floor = StringUtils.hasText(request.getFloor()) ? request.getFloor().trim() : null;
+        String floor = normalizeFloorForStorage(request.getFloor());
         String roomZone = request.getRoomZone().trim();
 
         ensureLocationUnique(building, floor, roomZone, null);
@@ -99,7 +100,7 @@ public class CatalogService {
                 .orElseThrow(() -> new AppException(ErrorCode.LOCATION_NOT_FOUND));
 
         String building = request.getBuildingName().trim();
-        String floor = StringUtils.hasText(request.getFloor()) ? request.getFloor().trim() : null;
+        String floor = normalizeFloorForStorage(request.getFloor());
         String roomZone = request.getRoomZone().trim();
 
         ensureLocationUnique(building, floor, roomZone, locationId);
@@ -108,6 +109,14 @@ public class CatalogService {
         location.setFloor(floor);
         location.setRoomZone(roomZone);
         return toLocationInfo(locationRepository.save(location));
+    }
+
+    private String normalizeFloorForStorage(String rawFloor) {
+        if (!StringUtils.hasText(rawFloor)) {
+            return null;
+        }
+        String normalized = ItemPostRepositoryImpl.normalizeFloorParam(rawFloor);
+        return StringUtils.hasText(normalized) ? normalized : null;
     }
 
     private void ensureLocationUnique(String building, String floor, String roomZone, Integer excludeId) {

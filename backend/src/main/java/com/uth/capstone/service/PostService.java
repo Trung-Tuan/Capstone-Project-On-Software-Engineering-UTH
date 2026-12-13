@@ -173,10 +173,31 @@ public class PostService {
             int page,
             int size
     ) {
+        return searchPosts(
+                keyword, status, itemType, categoryId, locationId, buildingName, null,
+                fromDate, toDate, sortBy, page, size
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<PostResponse> searchPosts(
+            String keyword,
+            String status,
+            String itemType,
+            Integer categoryId,
+            Integer locationId,
+            String buildingName,
+            String floor,
+            String fromDate,
+            String toDate,
+            String sortBy,
+            int page,
+            int size
+    ) {
         long startNs = System.nanoTime();
 
         PostSearchRequest searchRequest = buildSearchRequest(
-                keyword, status, itemType, categoryId, locationId, buildingName,
+                keyword, status, itemType, categoryId, locationId, buildingName, floor,
                 fromDate, toDate, sortBy, page, size
         );
 
@@ -347,6 +368,7 @@ public class PostService {
             Integer categoryId,
             Integer locationId,
             String buildingName,
+            String floor,
             String fromDate,
             String toDate,
             String sortBy,
@@ -408,6 +430,7 @@ public class PostService {
                 .categoryId(categoryId)
                 .locationId(locationId)
                 .buildingName(StringUtils.hasText(buildingName) ? buildingName.trim() : null)
+                .floor(StringUtils.hasText(floor) ? floor.trim() : null)
                 .fromDateTime(fromDateTime)
                 .toDateTime(parsedEndDate.dateTime())
                 .toDateExclusive(parsedEndDate.exclusive())

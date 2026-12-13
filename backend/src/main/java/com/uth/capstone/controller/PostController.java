@@ -93,6 +93,9 @@ public class PostController {
             @Parameter(description = "Tiêu chí 3 (tùy chọn) - Lọc theo tên tòa nhà (BuildingName)")
             @RequestParam(name = "buildingName", required = false) String buildingName,
 
+            @Parameter(description = "Tiêu chí 3 (tùy chọn) - Lọc theo tầng (Floor, truyền __NONE__ cho các vị trí không phân tầng)")
+            @RequestParam(name = "floor", required = false) String floor,
+
             @Parameter(description = "Tiêu chí 4 - Từ ngày (yyyy-MM-dd hoặc yyyy-MM-ddTHH:mm:ss)")
             @RequestParam(name = "fromDate", required = false) String fromDate,
 
@@ -123,19 +126,34 @@ public class PostController {
         String effectiveToDate = StringUtils.hasText(toDate) ? toDate : dateTo;
         int effectiveSize = limit != null ? limit : size;
 
-        PageResponse<PostResponse> result = postService.searchPosts(
-                effectiveKeyword,
-                status,
-                effectiveItemType,
-                categoryId,
-                locationId,
-                buildingName,
-                effectiveFromDate,
-                effectiveToDate,
-                sortBy,
-                page,
-                effectiveSize
-        );
+        PageResponse<PostResponse> result = StringUtils.hasText(floor)
+                ? postService.searchPosts(
+                        effectiveKeyword,
+                        status,
+                        effectiveItemType,
+                        categoryId,
+                        locationId,
+                        buildingName,
+                        floor,
+                        effectiveFromDate,
+                        effectiveToDate,
+                        sortBy,
+                        page,
+                        effectiveSize
+                )
+                : postService.searchPosts(
+                        effectiveKeyword,
+                        status,
+                        effectiveItemType,
+                        categoryId,
+                        locationId,
+                        buildingName,
+                        effectiveFromDate,
+                        effectiveToDate,
+                        sortBy,
+                        page,
+                        effectiveSize
+                );
         return ResponseEntity.ok(ApiResponse.success(result));
     }
 

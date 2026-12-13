@@ -22,6 +22,7 @@ import com.uth.capstone.repository.CategoryRepository;
 import com.uth.capstone.repository.ItemPostRepository;
 import com.uth.capstone.repository.ItemPostRepositoryCustom.PostSearchSlice;
 import com.uth.capstone.repository.ItemPostRepositoryCustom.PostSearchSlice.PostIdWithScore;
+import com.uth.capstone.repository.ItemPostRepositoryImpl;
 import com.uth.capstone.repository.LocationRepository;
 import com.uth.capstone.repository.UserRepository;
 import com.uth.capstone.security.CustomUserDetails;
@@ -278,6 +279,30 @@ class PostServiceTest {
 
         assertEquals("OLDEST", response.getSortBy());
         assertEquals(20, response.getSize());
+    }
+
+    @Test
+    @DisplayName("GET /posts hỗ trợ lọc phân cấp theo buildingName + floor chuẩn hóa (FloorNorm)")
+    void shouldSupportHierarchicalBuildingAndFloorFilter() {
+        when(itemPostRepository.searchPostIds(any(PostSearchRequest.class)))
+                .thenReturn(new PostSearchSlice(List.of(), 0L));
+
+        postService.searchPosts(
+                null, null, null, null, null, "Tòa B", "2", null, null, "NEWEST", 0, 12
+        );
+
+        ArgumentCaptor<PostSearchRequest> captor = ArgumentCaptor.forClass(PostSearchRequest.class);
+        verify(itemPostRepository).searchPostIds(captor.capture());
+        assertEquals("Tòa B", captor.getValue().getBuildingName());
+        assertEquals("2", captor.getValue().getFloor());
+        assertNull(captor.getValue().getLocationId());
+
+        // Kiểm tra hàm chuẩn hóa tham số FloorNorm (hỗ trợ cả dạng gọn lẫn dạng có chữ "Tầng ")
+        assertEquals("2", ItemPostRepositoryImpl.normalizeFloorParam("2"));
+        assertEquals("2", ItemPostRepositoryImpl.normalizeFloorParam("Tầng 2"));
+        assertEquals("Trệt", ItemPostRepositoryImpl.normalizeFloorParam("Tầng trệt"));
+        assertEquals("Ngoài trời", ItemPostRepositoryImpl.normalizeFloorParam("Ngoài trời"));
+        assertEquals("", ItemPostRepositoryImpl.normalizeFloorParam(ItemPostRepositoryImpl.NULL_FLOOR_SENTINEL));
     }
 
     @Test

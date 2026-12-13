@@ -237,7 +237,14 @@ public class ClaimService {
         if (StringUtils.hasText(loc.getBuildingName())) sb.append(loc.getBuildingName());
         if (StringUtils.hasText(loc.getFloor())) {
             if (!sb.isEmpty()) sb.append(" • ");
-            sb.append(loc.getFloor());
+            String floor = loc.getFloor().trim();
+            if (floor.matches("^\\d+$")) {
+                sb.append("Tầng ").append(floor);
+            } else if ("trệt".equalsIgnoreCase(floor)) {
+                sb.append("Tầng trệt");
+            } else {
+                sb.append(floor);
+            }
         }
         if (StringUtils.hasText(loc.getRoomZone())) {
             if (!sb.isEmpty()) sb.append(" • ");

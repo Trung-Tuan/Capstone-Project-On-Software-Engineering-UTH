@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Triển khai truy vấn tối ưu (Deferred Join / Two-Step Query) cho bảng ItemPost (50.000+ bản ghi):
@@ -25,20 +26,25 @@ import java.util.Map;
 @Repository
 public class ItemPostRepositoryImpl implements ItemPostRepositoryCustom {
 
+    public static final String NULL_FLOOR_SENTINEL = "__NONE__";
+    private static final Pattern FLOOR_PREFIX_PATTERN = Pattern.compile("^(?i)(tầng|tang|floor)\\s+");
+
     @PersistenceContext
     private EntityManager entityManager;
 
     @Override
     public PostSearchSlice searchPostIds(PostSearchRequest request) {
         ParsedFullTextQuery parsedKeyword = FullTextQueryHelper.parse(request.getKeyword());
-        boolean joinLocation = StringUtils.hasText(request.getBuildingName());
+        boolean hasBuilding = StringUtils.hasText(request.getBuildingName());
+        boolean hasFloor = StringUtils.hasText(request.getFloor());
+        boolean joinLocation = hasBuilding || hasFloor;
         String fromClause = joinLocation
                 ? "FROM `ItemPost` p INNER JOIN `Location` l ON l.`LocationID` = p.`LocationID` "
                 : "FROM `ItemPost` p ";
 
         List<String> baseConditions = new ArrayList<>();
         Map<String, Object> baseParams = new LinkedHashMap<>();
-        appendFilterConditions(request, joinLocation, baseConditions, baseParams);
+        appendFilterConditions(request, hasBuilding, hasFloor, baseConditions, baseParams);
 
         if (!parsedKeyword.isHasKeyword()) {
             return executeNonKeywordSearch(fromClause, baseConditions, baseParams, request);
@@ -69,7 +75,8 @@ public class ItemPostRepositoryImpl implements ItemPostRepositoryCustom {
 
     private void appendFilterConditions(
             PostSearchRequest request,
-            boolean joinLocation,
+            boolean hasBuilding,
+            boolean hasFloor,
             List<String> conditions,
             Map<String, Object> params
     ) {
@@ -93,12 +100,16 @@ public class ItemPostRepositoryImpl implements ItemPostRepositoryCustom {
             params.put("locationId", request.getLocationId());
         }
 
-        if (joinLocation) {
-            conditions.add("LOWER(l.`BuildingName`) LIKE LOWER(:buildingPattern) ESCAPE '!'");
-            params.put(
-                    "buildingPattern",
-                    "%" + FullTextQueryHelper.escapeLikePattern(request.getBuildingName().trim()) + "%"
-            );
+        if (hasBuilding) {
+            // Tận dụng trực tiếp index idx_location_building / uq_location_building_floor_room (collation utf8mb4_unicode_ci)
+            conditions.add("l.`BuildingName` = :buildingName");
+            params.put("buildingName", request.getBuildingName().trim());
+        }
+
+        if (hasFloor) {
+            // So sánh trực tiếp trên cột generated indexed FloorNorm (không bọc LOWER/TRIM để ăn 100% composite index)
+            conditions.add("l.`FloorNorm` = :floorNorm");
+            params.put("floorNorm", normalizeFloorParam(request.getFloor()));
         }
 
         if (request.getFromDateTime() != null) {
@@ -273,6 +284,27 @@ public class ItemPostRepositoryImpl implements ItemPostRepositoryCustom {
                     : "ORDER BY p.`CreatedAt` DESC, p.`PostID` DESC";
             case NEWEST -> "ORDER BY p.`CreatedAt` DESC, p.`PostID` DESC";
         };
+    }
+
+    /**
+     * Chuẩn hóa tham số tầng trong Java trước khi so sánh với cột indexed `FloorNorm`:
+     * - "__NONE__" -> "" (khớp Floor IS NULL)
+     * - "Tầng 2" / "2" -> "2"
+     * - "Tầng trệt" / "trệt" -> "Trệt"
+     */
+    public static String normalizeFloorParam(String rawFloor) {
+        if (!StringUtils.hasText(rawFloor)) {
+            return "";
+        }
+        String trimmed = rawFloor.trim();
+        if (NULL_FLOOR_SENTINEL.equalsIgnoreCase(trimmed)) {
+            return "";
+        }
+        String stripped = FLOOR_PREFIX_PATTERN.matcher(trimmed).replaceFirst("").trim();
+        if ("trệt".equalsIgnoreCase(stripped) || "tret".equalsIgnoreCase(stripped)) {
+            return "Trệt";
+        }
+        return stripped;
     }
 
     private void bindParameters(Query query, Map<String, Object> params) {

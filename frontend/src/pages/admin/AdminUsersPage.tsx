@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { CATALOG_ROLES, ROLE_LABELS } from '@constants/index';
+import { CATALOG_ROLES, ROLE_LABELS, formatFloorLabel } from '@constants/index';
 import { useAuth } from '@contexts/AuthContext';
 import { useToast } from '@contexts/ToastContext';
 import { adminService, catalogService } from '@services/clfsService';
@@ -117,6 +117,7 @@ export default function AdminUsersPage() {
       (l) =>
         l.buildingName.toLowerCase().includes(kw) ||
         (l.floor ?? '').toLowerCase().includes(kw) ||
+        formatFloorLabel(l.floor).toLowerCase().includes(kw) ||
         l.roomZone.toLowerCase().includes(kw),
     );
   }, [locations, locSearch]);
@@ -509,7 +510,7 @@ export default function AdminUsersPage() {
                       <td data-label="Tòa nhà / Cơ sở">
                         <strong>{loc.buildingName}</strong>
                       </td>
-                      <td data-label="Tầng">{loc.floor || '—'}</td>
+                      <td data-label="Tầng">{loc.floor ? formatFloorLabel(loc.floor) : '—'}</td>
                       <td data-label="Phòng / Khu vực">{loc.roomZone}</td>
                       {canManageCatalog && (
                         <td data-label="Thao tác">
@@ -673,7 +674,7 @@ export default function AdminUsersPage() {
               className="form-input"
               value={locFloor}
               onChange={(e) => setLocFloor(e.target.value)}
-              placeholder="VD: Tầng 2, Tầng trệt..."
+              placeholder="VD: 1, 2, Trệt, Ngoài trời..."
             />
           </div>
 

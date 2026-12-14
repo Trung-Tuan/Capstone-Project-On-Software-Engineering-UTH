@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { PAGINATION, ROUTES } from '@constants/index';
+import { PAGINATION, ROUTES, formatFloorLabel } from '@constants/index';
 import { useAuth } from '@contexts/AuthContext';
 import { catalogService, postService } from '@services/clfsService';
 import FilterSidebar, { FilterTrigger } from '@components/common/FilterSidebar/FilterSidebar';
+import { formatFloorDisplay } from '@components/common/CascadingLocationPicker/CascadingLocationPicker';
 import PostCard from '@components/common/PostCard/PostCard';
 import {
   CloseIcon,
@@ -25,6 +26,8 @@ function parseFiltersFromParams(sp: URLSearchParams): PostFilters {
     status,
     categoryId: catRaw ? Number(catRaw) : undefined,
     locationId: locRaw ? Number(locRaw) : undefined,
+    buildingName: sp.get('buildingName') || undefined,
+    floor: sp.get('floor') || undefined,
     fromDate: sp.get('fromDate') || undefined,
     toDate: sp.get('toDate') || undefined,
     sortBy: sortRaw,
@@ -109,6 +112,8 @@ export default function PostsPage() {
     if (next.status) sp.set('status', next.status);
     if (next.categoryId) sp.set('categoryId', String(next.categoryId));
     if (next.locationId) sp.set('locationId', String(next.locationId));
+    if (next.buildingName) sp.set('buildingName', next.buildingName);
+    if (next.floor) sp.set('floor', next.floor);
     if (next.fromDate) sp.set('fromDate', next.fromDate);
     if (next.toDate) sp.set('toDate', next.toDate);
     if (next.sortBy) sp.set('sortBy', next.sortBy);
@@ -124,7 +129,7 @@ export default function PostsPage() {
   const activeFilterCount = [
     filters.status,
     filters.categoryId,
-    filters.locationId,
+    filters.locationId || filters.buildingName || filters.floor,
     filters.fromDate,
     filters.toDate,
   ].filter(Boolean).length;
@@ -157,11 +162,33 @@ export default function PostsPage() {
       onRemove: () => updateParams({ ...filters, categoryId: undefined, page: 0 }),
     });
   }
-  if (filters.locationId) {
-    const l = locations.find((x) => x.locationId === filters.locationId);
+  if (filters.locationId || filters.buildingName || filters.floor) {
+    let locLabel = '';
+    if (filters.locationId) {
+      const l = locations.find((x) => x.locationId === filters.locationId);
+      locLabel = l
+        ? [l.buildingName, l.floor ? formatFloorLabel(l.floor) : null, l.roomZone]
+            .filter(Boolean)
+            .join(' › ')
+        : `#${filters.locationId}`;
+    } else if (filters.buildingName && filters.floor) {
+      locLabel = `${filters.buildingName} › ${formatFloorDisplay(filters.floor)}`;
+    } else if (filters.buildingName) {
+      locLabel = `Toàn bộ ${filters.buildingName}`;
+    } else if (filters.floor) {
+      locLabel = formatFloorDisplay(filters.floor);
+    }
+
     activeChips.push({
-      label: `Vị trí: ${l ? `${l.buildingName} — ${l.roomZone}` : filters.locationId}`,
-      onRemove: () => updateParams({ ...filters, locationId: undefined, page: 0 }),
+      label: `Vị trí: ${locLabel}`,
+      onRemove: () =>
+        updateParams({
+          ...filters,
+          buildingName: undefined,
+          floor: undefined,
+          locationId: undefined,
+          page: 0,
+        }),
     });
   }
   if (filters.fromDate || filters.toDate) {

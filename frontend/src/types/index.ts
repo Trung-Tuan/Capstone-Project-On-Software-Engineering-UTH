@@ -122,6 +122,7 @@ export interface PostFilters {
   categoryId?: number;
   locationId?: number;
   buildingName?: string;
+  floor?: string;
   fromDate?: string;
   toDate?: string;
   sortBy?: PostSortBy;

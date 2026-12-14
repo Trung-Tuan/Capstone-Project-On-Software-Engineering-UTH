@@ -84,9 +84,19 @@ export function resolveMediaUrl(url?: string | null): string | undefined {
   return trimmed;
 }
 
+export function formatFloorLabel(floor?: string | null): string {
+  const trimmed = floor?.trim();
+  if (!trimmed) return '';
+  if (trimmed === '__NONE__') return 'Khu vực chung / Không phân tầng';
+  if (/^\d+$/.test(trimmed)) return `Tầng ${trimmed}`;
+  if (/^trệt$/i.test(trimmed)) return 'Tầng trệt';
+  return trimmed;
+}
+
 export function formatLocationLabel(loc?: LocationInfo | null): string {
   if (!loc) return 'Chưa rõ vị trí';
-  return [loc.buildingName, loc.floor, loc.roomZone].filter(Boolean).join(' • ');
+  const floorLabel = loc.floor ? formatFloorLabel(loc.floor) : null;
+  return [loc.buildingName, floorLabel, loc.roomZone].filter(Boolean).join(' • ');
 }
 
 export function formatDateTimeVN(iso?: string | null): string {

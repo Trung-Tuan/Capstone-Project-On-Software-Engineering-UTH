@@ -199,6 +199,7 @@ export const postService = {
     if (filters.categoryId) params.categoryId = filters.categoryId;
     if (filters.locationId) params.locationId = filters.locationId;
     if (filters.buildingName?.trim()) params.buildingName = filters.buildingName.trim();
+    if (filters.floor?.trim()) params.floor = filters.floor.trim();
     if (filters.fromDate) params.fromDate = filters.fromDate;
     if (filters.toDate) params.toDate = filters.toDate;
     if (filters.sortBy) params.sortBy = filters.sortBy;

@@ -1,0 +1,130 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.breadcrumbBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-50);
+  border: 1px solid var(--color-primary-200);
+  font-size: var(--font-size-xs);
+  color: var(--color-primary-800);
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.crumbIcon {
+  color: var(--color-primary-600);
+  flex-shrink: 0;
+}
+
+.crumbBtn {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-primary-700);
+  padding: 0.1rem 0.25rem;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--transition-fast);
+}
+
+.crumbBtn:hover {
+  background: var(--color-primary-100);
+  text-decoration: underline;
+}
+
+.crumbCurrent {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.sep {
+  color: var(--color-primary-400);
+  font-weight: 700;
+}
+
+.clearBtn {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary-700);
+  flex-shrink: 0;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.clearBtn:hover:not(:disabled) {
+  background: var(--color-primary-100);
+  color: var(--color-brand-red);
+}
+
+.stepField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.stepReveal {
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--color-primary-200);
+  animation: fadeIn var(--transition-fast) ease both;
+}
+
+.stepLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.stepIndex {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-500);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.optionalTag {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.autoSelectedNote {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--color-found-bg);
+  border: 1px solid var(--color-found-border);
+  color: var(--color-found-text);
+  font-size: var(--font-size-xs);
+}
+
+.autoSelectedNote svg {
+  flex-shrink: 0;
+}

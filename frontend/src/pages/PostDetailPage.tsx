@@ -11,6 +11,9 @@ import {
 import { useAuth } from '@contexts/AuthContext';
 import { useToast } from '@contexts/ToastContext';
 import { catalogService, postService } from '@services/clfsService';
+import CascadingLocationPicker, {
+  type LocationSelection,
+} from '@components/common/CascadingLocationPicker/CascadingLocationPicker';
 import Modal from '@components/ui/Modal/Modal';
 import LoadingSpinner from '@components/ui/LoadingSpinner/LoadingSpinner';
 import {
@@ -70,7 +73,7 @@ export default function PostDetailPage() {
   const [editTitle, setEditTitle] = useState('');
   const [editType, setEditType] = useState<ItemType>('LOST');
   const [editCategoryId, setEditCategoryId] = useState(1);
-  const [editLocationId, setEditLocationId] = useState(1);
+  const [editLocation, setEditLocation] = useState<LocationSelection>({});
   const [editIncidentDate, setEditIncidentDate] = useState('');
   const [editDescription, setEditDescription] = useState('');
 
@@ -124,7 +127,7 @@ export default function PostDetailPage() {
     setEditTitle(post.title);
     setEditType(post.itemType);
     setEditCategoryId(post.category.categoryId);
-    setEditLocationId(post.location.locationId);
+    setEditLocation({ locationId: post.location.locationId });
     setEditIncidentDate(post.incidentDate.slice(0, 16));
     setEditDescription(post.description);
     setEditOpen(true);
@@ -133,13 +136,17 @@ export default function PostDetailPage() {
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    if (!editLocation.locationId) {
+      showToast('Vui lòng chọn đủ Tòa nhà, Tầng và Phòng / Vị trí cụ thể', 'warning');
+      return;
+    }
     setActionBusy(true);
     try {
       const updated = await postService.updatePost(post.postId, {
         title: editTitle,
         itemType: editType,
         categoryId: editCategoryId,
-        locationId: editLocationId,
+        locationId: editLocation.locationId,
         incidentDate: editIncidentDate.length === 16 ? `${editIncidentDate}:00` : editIncidentDate,
         description: editDescription,
       });
@@ -456,33 +463,28 @@ export default function PostDetailPage() {
             </div>
           </div>
 
-          <div className={styles.modalTwoCol}>
-            <div className="form-field">
-              <label htmlFor="edit-loc" className="form-label">Địa điểm *</label>
-              <select
-                id="edit-loc"
-                className="form-select"
-                value={editLocationId}
-                onChange={(e) => setEditLocationId(Number(e.target.value))}
-              >
-                {locations.map((l) => (
-                  <option key={l.locationId} value={l.locationId}>
-                    {l.buildingName} — {l.roomZone}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="form-field">
-              <label htmlFor="edit-date" className="form-label">Thời điểm xảy ra *</label>
-              <input
-                id="edit-date"
-                type="datetime-local"
-                className="form-input"
-                required
-                value={editIncidentDate}
-                onChange={(e) => setEditIncidentDate(e.target.value)}
-              />
-            </div>
+          <div className="form-field">
+            <span className="form-label">Địa điểm *</span>
+            <CascadingLocationPicker
+              locations={locations}
+              mode="select"
+              idPrefix="edit-loc"
+              required
+              value={editLocation}
+              onChange={setEditLocation}
+            />
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="edit-date" className="form-label">Thời điểm xảy ra *</label>
+            <input
+              id="edit-date"
+              type="datetime-local"
+              className="form-input"
+              required
+              value={editIncidentDate}
+              onChange={(e) => setEditIncidentDate(e.target.value)}
+            />
           </div>
 
           <div className="form-field">

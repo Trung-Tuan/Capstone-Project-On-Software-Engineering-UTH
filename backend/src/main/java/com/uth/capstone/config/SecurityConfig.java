@@ -45,13 +45,12 @@ public class SecurityConfig {
                         // Bài đăng cá nhân yêu cầu xác thực JWT (đặt trước GET /api/posts/** công khai)
                         .requestMatchers(HttpMethod.GET, "/api/posts/me", "/posts/me")
                         .hasAnyRole("STUDENT", "STAFF", "ADMIN", "SECURITY", "SAC")
-                        // Public GET Endpoints (Tra cứu, tìm kiếm bài đăng, danh mục, địa điểm, xem ảnh Local Storage & Seed)
+                        // Public GET Endpoints (Tra cứu, tìm kiếm bài đăng, danh mục, địa điểm, xem ảnh Local Storage)
                         .requestMatchers(HttpMethod.GET,
                                 "/api/posts/**", "/posts/**",
                                 "/api/categories/**", "/categories/**",
                                 "/api/locations/**", "/locations/**",
-                                "/uploads/**",
-                                "/seed-images/**"
+                                "/uploads/**"
                         ).permitAll()
                         // Cổng Quản trị & Kiểm duyệt (Admin / Security / SAC)
                         .requestMatchers("/api/admin/**", "/admin/**")

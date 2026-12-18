@@ -46,8 +46,8 @@ export default function MyClaimsPage() {
     setLoading(true);
     try {
       const [inc, sub] = await Promise.all([
-        claimService.getIncomingClaimsForAuthor(user.userId),
-        claimService.getMySubmittedClaims(user.userId),
+        claimService.getIncomingClaimsForAuthor(),
+        claimService.getMySubmittedClaims(),
       ]);
       setIncoming(inc);
       setSubmitted(sub);
@@ -70,7 +70,6 @@ export default function MyClaimsPage() {
       await claimService.processClaim(
         pendingAction.claim.claimId,
         pendingAction.action,
-        user,
         escalateNote,
       );
       const msgs = {

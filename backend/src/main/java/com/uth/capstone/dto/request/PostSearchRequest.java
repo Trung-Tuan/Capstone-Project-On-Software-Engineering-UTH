@@ -49,6 +49,11 @@ public class PostSearchRequest {
     private String buildingName;
 
     /**
+     * Tiêu chí 3 (bổ sung): Tầng (Floor) khi người dùng lọc theo Tòa nhà + Tầng (dùng "__NONE__" cho Floor IS NULL).
+     */
+    private String floor;
+
+    /**
      * Tiêu chí 4: Thời điểm bắt đầu (Từ ngày - IncidentDate >= fromDateTime).
      */
     private LocalDateTime fromDateTime;

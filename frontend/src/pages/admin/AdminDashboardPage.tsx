@@ -27,14 +27,21 @@ export default function AdminDashboardPage() {
   );
   const [stats, setStats] = useState<AdminStatistics | null>(null);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setErrorMsg('');
     adminService
       .getStatistics(month, year)
       .then((data) => {
         if (active) setStats(data);
+      })
+      .catch((err) => {
+        if (active) {
+          setErrorMsg((err as { message?: string })?.message || 'Không thể tải báo cáo thống kê từ máy chủ');
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -108,7 +115,11 @@ export default function AdminDashboardPage() {
         </div>
       </header>
 
-      {loading || !stats ? (
+      {errorMsg ? (
+        <div className="error-summary" role="alert">
+          <div className="error-summary-title">{errorMsg}</div>
+        </div>
+      ) : loading || !stats ? (
         <div className={styles.kpiGrid} aria-busy="true">
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className={`card ${styles.kpiSkeleton} skeleton`} />
@@ -265,43 +276,49 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
-              <ol className={styles.hotspotList}>
-                {stats.hotspots.map((spot, idx) => {
-                  const pct = Math.max(10, Math.round((spot.lostCount / maxHotspotVal) * 100));
-                  const returnPct =
-                    spot.lostCount > 0 ? Math.round((spot.returnedCount / spot.lostCount) * 100) : 0;
-                  const isTopAlert = idx < 2;
-                  return (
-                    <li key={spot.locationId} className={styles.hotspotItem}>
-                      <div className={styles.hotspotRowTop}>
-                        <div className={styles.hotspotNameWrap}>
-                          <span
-                            className={`${styles.rankBadge} ${isTopAlert ? styles.rankAlert : ''} tabular-nums`}
-                          >
-                            #{idx + 1}
-                          </span>
-                          <div>
-                            <div className={styles.hotspotZone}>{spot.roomZone}</div>
-                            <div className={styles.hotspotBuilding}>
-                              <MapPinIcon size={12} /> {spot.buildingName}
+              {stats.hotspots.length === 0 ? (
+                <p className={styles.chartDesc} style={{ paddingBlock: '2rem', textAlign: 'center' }}>
+                  Chưa có bài đăng hợp lệ nào trong cơ sở dữ liệu để xếp hạng điểm nóng.
+                </p>
+              ) : (
+                <ol className={styles.hotspotList}>
+                  {stats.hotspots.map((spot, idx) => {
+                    const pct = Math.max(10, Math.round((spot.lostCount / maxHotspotVal) * 100));
+                    const returnPct =
+                      spot.lostCount > 0 ? Math.round((spot.returnedCount / spot.lostCount) * 100) : 0;
+                    const isTopAlert = idx < 2;
+                    return (
+                      <li key={spot.locationId} className={styles.hotspotItem}>
+                        <div className={styles.hotspotRowTop}>
+                          <div className={styles.hotspotNameWrap}>
+                            <span
+                              className={`${styles.rankBadge} ${isTopAlert ? styles.rankAlert : ''} tabular-nums`}
+                            >
+                              #{idx + 1}
+                            </span>
+                            <div>
+                              <div className={styles.hotspotZone}>{spot.roomZone}</div>
+                              <div className={styles.hotspotBuilding}>
+                                <MapPinIcon size={12} /> {spot.buildingName}
+                              </div>
                             </div>
                           </div>
+                          <div className={styles.hotspotNumbers}>
+                            <strong className="tabular-nums">{spot.lostCount} vụ</strong>
+                            <span className="tabular-nums">Hoàn trả {returnPct}%</span>
+                          </div>
                         </div>
-                        <div className={styles.hotspotNumbers}>
-                          <strong className="tabular-nums">{spot.lostCount} vụ</strong>
-                          <span className="tabular-nums">Hoàn trả {returnPct}%</span>
+                        <div className={styles.progressTrack} aria-hidden="true">
+                          <div
+                            className={`${styles.progressFill} ${isTopAlert ? styles.fillRed : styles.fillTeal}`}
+                            style={{ width: `${pct}%` }}
+                          />
                         </div>
-                      </div>
-                      <div className={styles.progressTrack} aria-hidden="true">
-                        <div
-                          className={`${styles.progressFill} ${isTopAlert ? styles.fillRed : styles.fillTeal}`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
             </section>
           </div>
 
@@ -340,36 +357,44 @@ export default function AdminDashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {stats.hotspots.map((spot, idx) => {
-                    const rate =
-                      spot.lostCount > 0 ? Math.round((spot.returnedCount / spot.lostCount) * 100) : 0;
-                    return (
-                      <tr key={spot.locationId}>
-                        <th scope="row" data-label="Hạng" className="tabular-nums">
-                          #{idx + 1}
-                        </th>
-                        <td data-label="Tòa nhà / Khu vực">{spot.buildingName}</td>
-                        <td data-label="Phòng / Điểm nóng">
-                          <strong>{spot.roomZone}</strong>
-                        </td>
-                        <td data-label="Tổng vụ ghi nhận" className="tabular-nums">
-                          {spot.lostCount}
-                        </td>
-                        <td data-label="Đã hoàn trả" className="tabular-nums">
-                          {spot.returnedCount}
-                        </td>
-                        <td data-label="Tỷ lệ hoàn trả">
-                          <span
-                            className={`badge tabular-nums ${
-                              rate >= 70 ? 'badge-found' : rate >= 50 ? 'badge-pending' : 'badge-lost'
-                            }`}
-                          >
-                            {rate}%
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {stats.hotspots.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '1.5rem' }}>
+                        Chưa có dữ liệu điểm nóng trong cơ sở dữ liệu.
+                      </td>
+                    </tr>
+                  ) : (
+                    stats.hotspots.map((spot, idx) => {
+                      const rate =
+                        spot.lostCount > 0 ? Math.round((spot.returnedCount / spot.lostCount) * 100) : 0;
+                      return (
+                        <tr key={spot.locationId}>
+                          <th scope="row" data-label="Hạng" className="tabular-nums">
+                            #{idx + 1}
+                          </th>
+                          <td data-label="Tòa nhà / Khu vực">{spot.buildingName}</td>
+                          <td data-label="Phòng / Điểm nóng">
+                            <strong>{spot.roomZone}</strong>
+                          </td>
+                          <td data-label="Tổng vụ ghi nhận" className="tabular-nums">
+                            {spot.lostCount}
+                          </td>
+                          <td data-label="Đã hoàn trả" className="tabular-nums">
+                            {spot.returnedCount}
+                          </td>
+                          <td data-label="Tỷ lệ hoàn trả">
+                            <span
+                              className={`badge tabular-nums ${
+                                rate >= 70 ? 'badge-found' : rate >= 50 ? 'badge-pending' : 'badge-lost'
+                              }`}
+                            >
+                              {rate}%
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>

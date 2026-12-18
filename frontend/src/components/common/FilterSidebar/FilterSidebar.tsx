@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { catalogService } from '@services/clfsService';
-import { CloseIcon, FilterIcon, SearchIcon } from '@components/ui/Icons/Icons';
-import type { PostFilterStatus, PostFilters } from '@/types';
+import CascadingLocationPicker from '@components/common/CascadingLocationPicker/CascadingLocationPicker';
+import { CloseIcon, FilterIcon } from '@components/ui/Icons/Icons';
+import type { CategoryInfo, LocationInfo, PostFilterStatus, PostFilters } from '@/types';
 import styles from './FilterSidebar.module.css';
 
 interface FilterSidebarProps {
@@ -26,11 +27,25 @@ export default function FilterSidebar({
   isDrawerOpen = false,
   onDrawerClose,
 }: FilterSidebarProps) {
-  const categories = catalogService.getCategories();
-  const locations = catalogService.getLocations();
+  const [categories, setCategories] = useState<CategoryInfo[]>([]);
+  const [locations, setLocations] = useState<LocationInfo[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([catalogService.getCategories(), catalogService.getLocations()])
+      .then(([cats, locs]) => {
+        if (active) {
+          setCategories(cats);
+          setLocations(locs);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [local, setLocal] = useState<PostFilters>(filters);
-  const [locSearch, setLocSearch] = useState('');
   const [dateError, setDateError] = useState('');
 
   useEffect(() => {
@@ -39,27 +54,10 @@ export default function FilterSidebar({
 
   const todayStr = new Date().toISOString().slice(0, 10);
 
-  const groupedLocations = useMemo(() => {
-    const q = locSearch.trim().toLowerCase();
-    const filtered = q
-      ? locations.filter((l) =>
-          `${l.buildingName} ${l.floor ?? ''} ${l.roomZone}`.toLowerCase().includes(q),
-        )
-      : locations;
-
-    const groups = new Map<string, typeof locations>();
-    filtered.forEach((loc) => {
-      const arr = groups.get(loc.buildingName) ?? [];
-      arr.push(loc);
-      groups.set(loc.buildingName, arr);
-    });
-    return Array.from(groups.entries());
-  }, [locations, locSearch]);
-
   const activeCount = [
     local.status,
     local.categoryId,
-    local.locationId,
+    local.locationId || local.buildingName || local.floor,
     local.fromDate,
     local.toDate,
   ].filter(Boolean).length;
@@ -94,7 +92,6 @@ export default function FilterSidebar({
 
   const handleReset = () => {
     setLocal({ keyword: filters.keyword, sortBy: filters.sortBy });
-    setLocSearch('');
     setDateError('');
     onReset();
     onDrawerClose?.();
@@ -162,45 +159,28 @@ export default function FilterSidebar({
           </select>
         </div>
 
-        {/* Tiêu chí 3: Khu vực / Tòa nhà UTH (Searchable 61 vị trí) */}
-        <div className={styles.section}>
-          <label htmlFor="filter-location" className={styles.legend}>
-            3. Khu vực / Tòa nhà UTH
-          </label>
-          <div className={styles.locSearchBox}>
-            <SearchIcon size={15} className={styles.locSearchIcon} />
-            <input
-              type="search"
-              className={styles.locSearchInput}
-              placeholder="Lọc nhanh tòa nhà, phòng (vd: A201, Thư viện)..."
-              value={locSearch}
-              onChange={(e) => setLocSearch(e.target.value)}
-              aria-label="Tìm nhanh địa điểm trong trường UTH"
-            />
-          </div>
-          <select
-            id="filter-location"
-            className="form-select"
-            value={local.locationId ?? ''}
-            onChange={(e) =>
+        {/* Tiêu chí 3: Khu vực / Tòa nhà UTH (Phân cấp 3 bước: Tòa nhà → Tầng → Phòng) */}
+        <fieldset className={styles.section}>
+          <legend className={styles.legend}>3. Khu vực / Tòa nhà UTH</legend>
+          <CascadingLocationPicker
+            locations={locations}
+            mode="filter"
+            idPrefix="filter-loc"
+            value={{
+              buildingName: local.buildingName,
+              floor: local.floor,
+              locationId: local.locationId,
+            }}
+            onChange={(locSel) =>
               applyImmediate({
                 ...local,
-                locationId: e.target.value ? Number(e.target.value) : undefined,
+                buildingName: locSel.buildingName,
+                floor: locSel.floor,
+                locationId: locSel.locationId,
               })
             }
-          >
-            <option value="">Tất cả khu vực ({locations.length} vị trí)</option>
-            {groupedLocations.map(([building, items]) => (
-              <optgroup key={building} label={building}>
-                {items.map((loc) => (
-                  <option key={loc.locationId} value={loc.locationId}>
-                    {loc.floor ? `${loc.floor} — ${loc.roomZone}` : loc.roomZone}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </div>
+          />
+        </fieldset>
 
         {/* Tiêu chí 4: Khoảng thời gian (Từ ngày - Đến ngày) */}
         <fieldset className={styles.section}>

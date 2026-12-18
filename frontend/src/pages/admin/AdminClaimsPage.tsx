@@ -71,7 +71,7 @@ export default function AdminClaimsPage() {
     if (!confirmState || !user) return;
     setProcessing(true);
     try {
-      await claimService.processClaim(confirmState.claim.claimId, confirmState.action, user);
+      await claimService.processClaim(confirmState.claim.claimId, confirmState.action);
       if (confirmState.action === 'ACCEPTED') {
         showToast(
           `Đã chấp nhận Claim #${confirmState.claim.claimId}, mở khóa SĐT và chuyển tin sang CLAIMED`,

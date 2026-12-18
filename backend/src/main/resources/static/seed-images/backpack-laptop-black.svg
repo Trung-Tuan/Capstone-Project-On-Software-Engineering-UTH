@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="520" fill="url(#bg)"/>
+  <circle cx="690" cy="90" r="140" fill="#0f172a" fill-opacity="0.07"/>
+  <circle cx="110" cy="440" r="155" fill="#0f172a" fill-opacity="0.06"/>
+  <rect x="250" y="88" width="300" height="220" rx="28" fill="#ffffff" fill-opacity="0.78" stroke="#0f172a" stroke-opacity="0.22" stroke-width="2"/>
+  <path d="M372 128 C372 104, 428 104, 428 128" fill="none" stroke="#0f172a" stroke-width="6" stroke-linecap="round"/>
+  <rect x="332" y="126" width="136" height="148" rx="28" fill="#0f172a" fill-opacity="0.88"/>
+  <rect x="352" y="188" width="96" height="64" rx="14" fill="#ffffff" fill-opacity="0.92"/>
+  <line x1="364" y1="208" x2="436" y2="208" stroke="#0f172a" stroke-width="3"/>
+  <rect x="330" y="330" width="140" height="28" rx="14" fill="#0f172a"/>
+  <text x="400" y="349" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#ffffff">UTH CLFS • HÌNH MẪU</text>
+  <text x="400" y="396" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="23" font-weight="700" fill="#0f172a">Balo Laptop chống sốc 15.6 inch</text>
+  <text x="400" y="428" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#475569">Màu đen xám • Thư viện Tầng 2</text>
+</svg>

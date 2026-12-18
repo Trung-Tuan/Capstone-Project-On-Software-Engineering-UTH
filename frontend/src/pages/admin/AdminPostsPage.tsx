@@ -12,6 +12,9 @@ import { useAuth } from '@contexts/AuthContext';
 import { useToast } from '@contexts/ToastContext';
 import { adminService, catalogService, imageService, postService } from '@services/clfsService';
 import type { CategoryInfo, LocationInfo, Post } from '@/types';
+import CascadingLocationPicker, {
+  type LocationSelection,
+} from '@components/common/CascadingLocationPicker/CascadingLocationPicker';
 import Modal from '@components/ui/Modal/Modal';
 import {
   AlertTriangleIcon,
@@ -65,7 +68,7 @@ export default function AdminPostsPage() {
   const [storageOpen, setStorageOpen] = useState(false);
   const [stTitle, setStTitle] = useState('');
   const [stCategoryId, setStCategoryId] = useState<number>(1);
-  const [stLocationId, setStLocationId] = useState<number>(53);
+  const [stLocation, setStLocation] = useState<LocationSelection>({});
   const [stDate, setStDate] = useState(todayDateInput());
   const [stHandoverBy, setStHandoverBy] = useState('');
   const [stDescription, setStDescription] = useState('');
@@ -87,20 +90,25 @@ export default function AdminPostsPage() {
   };
 
   useEffect(() => {
-    loadPosts();
-    const cats = catalogService.getCategories();
-    const locs = catalogService.getLocations();
-    setCategories(cats);
-    setLocations(locs);
-    if (cats.length > 0) setStCategoryId(cats[0].categoryId);
-    const securityOffice = locs.find(
-      (l) =>
-        l.roomZone.toLowerCase().includes('bảo vệ') ||
-        l.roomZone.toLowerCase().includes('ctsv') ||
-        l.roomZone.toLowerCase().includes('đoàn'),
-    );
-    if (securityOffice) setStLocationId(securityOffice.locationId);
-    else if (locs.length > 0) setStLocationId(locs[0].locationId);
+    void loadPosts();
+    Promise.all([catalogService.getCategories(), catalogService.getLocations()])
+      .then(([cats, locs]) => {
+        setCategories(cats);
+        setLocations(locs);
+        if (cats.length > 0) setStCategoryId(cats[0].categoryId);
+        const securityOffice = locs.find(
+          (l) =>
+            l.roomZone.toLowerCase().includes('bảo vệ') ||
+            l.roomZone.toLowerCase().includes('ctsv') ||
+            l.roomZone.toLowerCase().includes('đoàn'),
+        );
+        if (securityOffice) setStLocation({ locationId: securityOffice.locationId });
+        else if (locs.length > 0) setStLocation({ locationId: locs[0].locationId });
+      })
+      .catch((err) => {
+        showToast((err as { message?: string })?.message || 'Không thể tải danh mục/địa điểm từ CSDL', 'error');
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const counts = useMemo(
@@ -136,7 +144,7 @@ export default function AdminPostsPage() {
     if (!user) return;
     setSubmittingAction(true);
     try {
-      await adminService.moderatePost(post.postId, 'APPROVED', undefined, user);
+      await adminService.moderatePost(post.postId, 'APPROVED');
       showToast(`Đã duyệt hiển thị bài đăng #${post.postId}`, 'success');
       await loadPosts();
     } catch (err) {
@@ -161,7 +169,7 @@ export default function AdminPostsPage() {
     }
     setSubmittingAction(true);
     try {
-      await adminService.moderatePost(rejectTarget.postId, 'REJECTED', rejectReason.trim(), user);
+      await adminService.moderatePost(rejectTarget.postId, 'REJECTED', rejectReason.trim());
       showToast(`Đã từ chối bài đăng #${rejectTarget.postId}`, 'warning');
       setRejectTarget(null);
       await loadPosts();
@@ -208,6 +216,10 @@ export default function AdminPostsPage() {
       setStError('Tiêu đề đồ vật cần tối thiểu 5 ký tự.');
       return;
     }
+    if (!stLocation.locationId) {
+      setStError('Vui lòng chọn đầy đủ Tòa nhà, Tầng và Vị trí lưu kho / tiếp nhận cụ thể.');
+      return;
+    }
     if (!stHandoverBy.trim()) {
       setStError('Vui lòng nhập Họ tên / MSSV người giao nộp để lập biên bản lưu kho.');
       return;
@@ -220,19 +232,16 @@ export default function AdminPostsPage() {
     setSubmittingAction(true);
     setStError('');
     try {
-      const created = await postService.createPost(
-        {
-          title: stTitle.trim(),
-          itemType: 'FOUND',
-          categoryId: stCategoryId,
-          locationId: stLocationId,
-          incidentDate: `${stDate}T09:00:00`,
-          description: stDescription.trim(),
-          handoverBy: stHandoverBy.trim(),
-          imageUrls: stImages,
-        },
-        user,
-      );
+      const created = await postService.createPost({
+        title: stTitle.trim(),
+        itemType: 'FOUND',
+        categoryId: stCategoryId,
+        locationId: stLocation.locationId,
+        incidentDate: `${stDate}T09:00:00`,
+        description: stDescription.trim(),
+        handoverBy: stHandoverBy.trim(),
+        imageUrls: stImages,
+      });
       showToast(`Đã đăng tin lưu kho ${created.handoverCode || `#${created.postId}`} (Tự động duyệt)`, 'success');
       setStorageOpen(false);
       resetStorageForm();
@@ -632,21 +641,17 @@ export default function AdminPostsPage() {
           </div>
 
           <div className="form-field">
-            <label htmlFor="st-location" className="form-label">
+            <span className="form-label">
               Vị trí lưu kho / tiếp nhận <span className="form-required">*</span>
-            </label>
-            <select
-              id="st-location"
-              className="form-select"
-              value={stLocationId}
-              onChange={(e) => setStLocationId(Number(e.target.value))}
-            >
-              {locations.map((l) => (
-                <option key={l.locationId} value={l.locationId}>
-                  {formatLocationLabel(l)}
-                </option>
-              ))}
-            </select>
+            </span>
+            <CascadingLocationPicker
+              locations={locations}
+              mode="select"
+              idPrefix="st-loc"
+              required
+              value={stLocation}
+              onChange={setStLocation}
+            />
           </div>
 
           <div className="form-field">

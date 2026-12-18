@@ -11,6 +11,9 @@ import {
 import { useAuth } from '@contexts/AuthContext';
 import { useToast } from '@contexts/ToastContext';
 import { catalogService, postService } from '@services/clfsService';
+import CascadingLocationPicker, {
+  type LocationSelection,
+} from '@components/common/CascadingLocationPicker/CascadingLocationPicker';
 import Modal from '@components/ui/Modal/Modal';
 import LoadingSpinner from '@components/ui/LoadingSpinner/LoadingSpinner';
 import {
@@ -27,7 +30,7 @@ import {
   TrashIcon,
   UserIcon,
 } from '@components/ui/Icons/Icons';
-import type { ItemType, Post } from '@/types';
+import type { CategoryInfo, ItemType, LocationInfo, Post } from '@/types';
 import styles from './PostDetailPage.module.css';
 
 export default function PostDetailPage() {
@@ -36,8 +39,23 @@ export default function PostDetailPage() {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const categories = catalogService.getCategories();
-  const locations = catalogService.getLocations();
+  const [categories, setCategories] = useState<CategoryInfo[]>([]);
+  const [locations, setLocations] = useState<LocationInfo[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([catalogService.getCategories(), catalogService.getLocations()])
+      .then(([cats, locs]) => {
+        if (active) {
+          setCategories(cats);
+          setLocations(locs);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [post, setPost] = useState<Post | null>(null);
   const [loading, setLoading] = useState(true);
@@ -55,7 +73,7 @@ export default function PostDetailPage() {
   const [editTitle, setEditTitle] = useState('');
   const [editType, setEditType] = useState<ItemType>('LOST');
   const [editCategoryId, setEditCategoryId] = useState(1);
-  const [editLocationId, setEditLocationId] = useState(1);
+  const [editLocation, setEditLocation] = useState<LocationSelection>({});
   const [editIncidentDate, setEditIncidentDate] = useState('');
   const [editDescription, setEditDescription] = useState('');
 
@@ -109,7 +127,7 @@ export default function PostDetailPage() {
     setEditTitle(post.title);
     setEditType(post.itemType);
     setEditCategoryId(post.category.categoryId);
-    setEditLocationId(post.location.locationId);
+    setEditLocation({ locationId: post.location.locationId });
     setEditIncidentDate(post.incidentDate.slice(0, 16));
     setEditDescription(post.description);
     setEditOpen(true);
@@ -118,20 +136,20 @@ export default function PostDetailPage() {
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    if (!editLocation.locationId) {
+      showToast('Vui lòng chọn đủ Tòa nhà, Tầng và Phòng / Vị trí cụ thể', 'warning');
+      return;
+    }
     setActionBusy(true);
     try {
-      const updated = await postService.updatePost(
-        post.postId,
-        {
-          title: editTitle,
-          itemType: editType,
-          categoryId: editCategoryId,
-          locationId: editLocationId,
-          incidentDate: editIncidentDate.length === 16 ? `${editIncidentDate}:00` : editIncidentDate,
-          description: editDescription,
-        },
-        user,
-      );
+      const updated = await postService.updatePost(post.postId, {
+        title: editTitle,
+        itemType: editType,
+        categoryId: editCategoryId,
+        locationId: editLocation.locationId,
+        incidentDate: editIncidentDate.length === 16 ? `${editIncidentDate}:00` : editIncidentDate,
+        description: editDescription,
+      });
       setPost(updated);
       setEditOpen(false);
       showToast('Đã cập nhật nội dung bài đăng thành công', 'success');
@@ -146,7 +164,7 @@ export default function PostDetailPage() {
     if (!user) return;
     setActionBusy(true);
     try {
-      const updated = await postService.updatePostStatusByAuthor(post.postId, resolveStatus, user);
+      const updated = await postService.updatePostStatusByAuthor(post.postId, resolveStatus);
       setPost(updated);
       setResolveOpen(false);
       showToast(`Đã đổi trạng thái bài đăng thành ${POST_STATUS_META[resolveStatus].label}`, 'success');
@@ -161,7 +179,7 @@ export default function PostDetailPage() {
     if (!user) return;
     setActionBusy(true);
     try {
-      await postService.deletePost(post.postId, user);
+      await postService.deletePost(post.postId);
       setDeleteOpen(false);
       showToast('Đã xóa bài đăng thành công', 'info');
       navigate(ROUTES.POSTS);
@@ -445,33 +463,28 @@ export default function PostDetailPage() {
             </div>
           </div>
 
-          <div className={styles.modalTwoCol}>
-            <div className="form-field">
-              <label htmlFor="edit-loc" className="form-label">Địa điểm *</label>
-              <select
-                id="edit-loc"
-                className="form-select"
-                value={editLocationId}
-                onChange={(e) => setEditLocationId(Number(e.target.value))}
-              >
-                {locations.map((l) => (
-                  <option key={l.locationId} value={l.locationId}>
-                    {l.buildingName} — {l.roomZone}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="form-field">
-              <label htmlFor="edit-date" className="form-label">Thời điểm xảy ra *</label>
-              <input
-                id="edit-date"
-                type="datetime-local"
-                className="form-input"
-                required
-                value={editIncidentDate}
-                onChange={(e) => setEditIncidentDate(e.target.value)}
-              />
-            </div>
+          <div className="form-field">
+            <span className="form-label">Địa điểm *</span>
+            <CascadingLocationPicker
+              locations={locations}
+              mode="select"
+              idPrefix="edit-loc"
+              required
+              value={editLocation}
+              onChange={setEditLocation}
+            />
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="edit-date" className="form-label">Thời điểm xảy ra *</label>
+            <input
+              id="edit-date"
+              type="datetime-local"
+              className="form-input"
+              required
+              value={editIncidentDate}
+              onChange={(e) => setEditIncidentDate(e.target.value)}
+            />
           </div>
 
           <div className="form-field">

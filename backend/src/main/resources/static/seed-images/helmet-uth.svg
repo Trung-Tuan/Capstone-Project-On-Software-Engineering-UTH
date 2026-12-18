@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ecfeff"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="520" fill="url(#bg)"/>
+  <circle cx="690" cy="90" r="140" fill="#0891b2" fill-opacity="0.07"/>
+  <circle cx="110" cy="440" r="155" fill="#0891b2" fill-opacity="0.06"/>
+  <rect x="250" y="88" width="300" height="220" rx="28" fill="#ffffff" fill-opacity="0.78" stroke="#0891b2" stroke-opacity="0.22" stroke-width="2"/>
+  <path d="M322 220 A78 78 0 1 1 478 220 L462 248 L338 248 Z" fill="#ffffff" stroke="#0891b2" stroke-width="4"/>
+  <path d="M405 168 L478 182 L470 222 L405 212 Z" fill="#0891b2" fill-opacity="0.28" stroke="#0891b2" stroke-width="3"/>
+  <rect x="330" y="330" width="140" height="28" rx="14" fill="#0891b2"/>
+  <text x="400" y="349" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#ffffff">UTH CLFS • HÌNH MẪU</text>
+  <text x="400" y="396" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="23" font-weight="700" fill="#0f172a">Mũ bảo hiểm 3/4 đầu</text>
+  <text x="400" y="428" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#475569">Kính chắn gió • Bãi giữ xe UTH</text>
+</svg>

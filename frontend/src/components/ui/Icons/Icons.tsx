@@ -129,6 +129,7 @@ export const GoogleIcon = ({ size = 20 }: { size?: number }) => (
 export function CategoryIcon({ icon, size = 18 }: { icon?: string | null; size?: number }) {
   switch (icon) {
     case 'electronics':
+    case 'fa-solid fa-laptop':
       return (
         <IconBase size={size}>
           <rect x="3" y="4" width="18" height="12" rx="2" />
@@ -136,6 +137,7 @@ export function CategoryIcon({ icon, size = 18 }: { icon?: string | null; size?:
         </IconBase>
       );
     case 'documents':
+    case 'fa-solid fa-id-card':
       return (
         <IconBase size={size}>
           <rect x="3" y="5" width="18" height="14" rx="2" />
@@ -144,6 +146,7 @@ export function CategoryIcon({ icon, size = 18 }: { icon?: string | null; size?:
         </IconBase>
       );
     case 'wallet':
+    case 'fa-solid fa-wallet':
       return (
         <IconBase size={size}>
           <path d="M3 7a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
@@ -152,6 +155,7 @@ export function CategoryIcon({ icon, size = 18 }: { icon?: string | null; size?:
         </IconBase>
       );
     case 'keys':
+    case 'fa-solid fa-key':
       return (
         <IconBase size={size}>
           <circle cx="8" cy="14.5" r="4" />
@@ -159,6 +163,7 @@ export function CategoryIcon({ icon, size = 18 }: { icon?: string | null; size?:
         </IconBase>
       );
     case 'bag':
+    case 'fa-solid fa-bag-shopping':
       return (
         <IconBase size={size}>
           <path d="M5 10a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-9Z" />

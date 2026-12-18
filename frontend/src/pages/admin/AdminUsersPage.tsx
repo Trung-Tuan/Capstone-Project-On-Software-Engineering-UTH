@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { CATALOG_ROLES, ROLE_LABELS } from '@constants/index';
+import { CATALOG_ROLES, ROLE_LABELS, formatFloorLabel } from '@constants/index';
 import { useAuth } from '@contexts/AuthContext';
 import { useToast } from '@contexts/ToastContext';
 import { adminService, catalogService } from '@services/clfsService';
@@ -70,18 +70,31 @@ export default function AdminUsersPage() {
   const [locError, setLocError] = useState('');
 
   const loadUsers = async () => {
-    const list = await adminService.getUsers();
-    setUsers(list);
+    try {
+      const list = await adminService.getUsers();
+      setUsers(list);
+    } catch (err) {
+      showToast((err as { message?: string })?.message || 'Không thể tải danh sách người dùng từ CSDL', 'error');
+    }
   };
 
-  const loadCatalogs = () => {
-    setCategories(catalogService.getCategories());
-    setLocations(catalogService.getLocations());
+  const loadCatalogs = async (forceRefresh = false) => {
+    try {
+      const [cats, locs] = await Promise.all([
+        catalogService.getCategories(forceRefresh),
+        catalogService.getLocations(forceRefresh),
+      ]);
+      setCategories(cats);
+      setLocations(locs);
+    } catch (err) {
+      showToast((err as { message?: string })?.message || 'Không thể tải danh mục và địa điểm từ CSDL', 'error');
+    }
   };
 
   useEffect(() => {
-    loadUsers();
-    loadCatalogs();
+    void loadUsers();
+    void loadCatalogs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const filteredUsers = useMemo(() => {
@@ -104,6 +117,7 @@ export default function AdminUsersPage() {
       (l) =>
         l.buildingName.toLowerCase().includes(kw) ||
         (l.floor ?? '').toLowerCase().includes(kw) ||
+        formatFloorLabel(l.floor).toLowerCase().includes(kw) ||
         l.roomZone.toLowerCase().includes(kw),
     );
   }, [locations, locSearch]);
@@ -113,7 +127,7 @@ export default function AdminUsersPage() {
     const nextStatus: UserStatus = lockTarget.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
     setSavingUser(true);
     try {
-      await adminService.updateUserStatus(lockTarget.userId, nextStatus, user);
+      await adminService.updateUserStatus(lockTarget.userId, nextStatus);
       showToast(
         nextStatus === 'LOCKED'
           ? `Đã khóa tài khoản ${lockTarget.email}`
@@ -132,7 +146,7 @@ export default function AdminUsersPage() {
   const handleRoleChange = async (target: User, role: UserRole) => {
     if (!user || !canManageUsers) return;
     try {
-      await adminService.updateUserRole(target.userId, role, user);
+      await adminService.updateUserRole(target.userId, role);
       showToast(`Đã cập nhật vai trò ${target.fullName} thành ${ROLE_LABELS[role]}`, 'success');
       await loadUsers();
     } catch (err) {
@@ -149,17 +163,17 @@ export default function AdminUsersPage() {
     setCatModalOpen(true);
   };
 
-  const handleSaveCategory = (e: FormEvent) => {
+  const handleSaveCategory = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      catalogService.saveCategory({
+      await catalogService.saveCategory({
         categoryId: editingCat?.categoryId,
         categoryName: catName,
         icon: catIcon,
       });
       showToast(editingCat ? 'Đã cập nhật danh mục' : 'Đã thêm danh mục mới', 'success');
       setCatModalOpen(false);
-      loadCatalogs();
+      await loadCatalogs(true);
     } catch (err) {
       setCatError((err as { message?: string })?.message || 'Không thể lưu danh mục');
     }
@@ -175,10 +189,10 @@ export default function AdminUsersPage() {
     setLocModalOpen(true);
   };
 
-  const handleSaveLocation = (e: FormEvent) => {
+  const handleSaveLocation = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      catalogService.saveLocation({
+      await catalogService.saveLocation({
         locationId: editingLoc?.locationId,
         buildingName: locBuilding,
         floor: locFloor,
@@ -186,7 +200,7 @@ export default function AdminUsersPage() {
       });
       showToast(editingLoc ? 'Đã cập nhật địa điểm UTH' : 'Đã thêm địa điểm UTH mới', 'success');
       setLocModalOpen(false);
-      loadCatalogs();
+      await loadCatalogs(true);
     } catch (err) {
       setLocError((err as { message?: string })?.message || 'Không thể lưu địa điểm');
     }
@@ -496,7 +510,7 @@ export default function AdminUsersPage() {
                       <td data-label="Tòa nhà / Cơ sở">
                         <strong>{loc.buildingName}</strong>
                       </td>
-                      <td data-label="Tầng">{loc.floor || '—'}</td>
+                      <td data-label="Tầng">{loc.floor ? formatFloorLabel(loc.floor) : '—'}</td>
                       <td data-label="Phòng / Khu vực">{loc.roomZone}</td>
                       {canManageCatalog && (
                         <td data-label="Thao tác">
@@ -660,7 +674,7 @@ export default function AdminUsersPage() {
               className="form-input"
               value={locFloor}
               onChange={(e) => setLocFloor(e.target.value)}
-              placeholder="VD: Tầng 2, Tầng trệt..."
+              placeholder="VD: 1, 2, Trệt, Ngoài trời..."
             />
           </div>
 

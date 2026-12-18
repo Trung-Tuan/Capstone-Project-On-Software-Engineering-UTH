@@ -27,4 +27,27 @@ public interface ItemPostRepository extends JpaRepository<ItemPost, Integer>, It
             WHERE p.postId IN :postIds
             """)
     List<ItemPost> findAllWithDetailsByPostIdIn(@Param("postIds") Collection<Integer> postIds);
+
+    @Query("""
+            SELECT DISTINCT p
+            FROM ItemPost p
+            LEFT JOIN FETCH p.user u
+            LEFT JOIN FETCH p.category
+            LEFT JOIN FETCH p.location
+            LEFT JOIN FETCH p.images
+            WHERE u.userId = :userId
+            ORDER BY p.createdAt DESC, p.postId DESC
+            """)
+    List<ItemPost> findByUserIdWithDetails(@Param("userId") Integer userId);
+
+    @Query("""
+            SELECT DISTINCT p
+            FROM ItemPost p
+            LEFT JOIN FETCH p.user
+            LEFT JOIN FETCH p.category
+            LEFT JOIN FETCH p.location
+            LEFT JOIN FETCH p.images
+            ORDER BY p.createdAt DESC, p.postId DESC
+            """)
+    List<ItemPost> findAllWithDetailsOrderByCreatedAtDesc();
 }

@@ -1,9 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ROUTES, UPLOAD_CONSTRAINTS, isAdminRole } from '@constants/index';
 import { useAuth } from '@contexts/AuthContext';
 import { useToast } from '@contexts/ToastContext';
 import { catalogService, imageService, postService } from '@services/clfsService';
+import CascadingLocationPicker, {
+  type LocationSelection,
+} from '@components/common/CascadingLocationPicker/CascadingLocationPicker';
 import {
   AlertTriangleIcon,
   ArrowLeftIcon,
@@ -12,7 +15,7 @@ import {
   ShieldCheckIcon,
   UploadIcon,
 } from '@components/ui/Icons/Icons';
-import type { ImageUploadResponse, ItemType } from '@/types';
+import type { CategoryInfo, ImageUploadResponse, ItemType, LocationInfo } from '@/types';
 import styles from './PostNewPage.module.css';
 
 interface FormErrors {
@@ -37,16 +40,34 @@ export default function PostNewPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const categories = catalogService.getCategories();
-  const locations = catalogService.getLocations();
+  const [categories, setCategories] = useState<CategoryInfo[]>([]);
+  const [locations, setLocations] = useState<LocationInfo[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([catalogService.getCategories(), catalogService.getLocations()])
+      .then(([cats, locs]) => {
+        if (active) {
+          setCategories(cats);
+          setLocations(locs);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          showToast((err as { message?: string })?.message || 'Không thể tải danh mục và địa điểm từ máy chủ', 'error');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
 
   const initialType: ItemType = searchParams.get('type') === 'FOUND' ? 'FOUND' : 'LOST';
 
   const [itemType, setItemType] = useState<ItemType>(initialType);
   const [title, setTitle] = useState('');
   const [categoryId, setCategoryId] = useState<string>('');
-  const [locationId, setLocationId] = useState<string>('');
-  const [locSearch, setLocSearch] = useState('');
+  const [locationSelection, setLocationSelection] = useState<LocationSelection>({});
   const [incidentDate, setIncidentDate] = useState(getLocalDateTimeMax());
   const [description, setDescription] = useState('');
   const [handoverBy, setHandoverBy] = useState('');
@@ -56,22 +77,6 @@ export default function PostNewPage() {
   const [errors, setErrors] = useState<FormErrors>({});
 
   const errorSummaryRef = useRef<HTMLDivElement>(null);
-
-  const groupedLocations = useMemo(() => {
-    const q = locSearch.trim().toLowerCase();
-    const filtered = q
-      ? locations.filter((l) =>
-          `${l.buildingName} ${l.floor ?? ''} ${l.roomZone}`.toLowerCase().includes(q),
-        )
-      : locations;
-    const map = new Map<string, typeof locations>();
-    filtered.forEach((loc) => {
-      const arr = map.get(loc.buildingName) ?? [];
-      arr.push(loc);
-      map.set(loc.buildingName, arr);
-    });
-    return Array.from(map.entries());
-  }, [locations, locSearch]);
 
   if (!isAuthenticated || !user) {
     return <Navigate to={ROUTES.LOGIN} replace />;
@@ -125,7 +130,15 @@ export default function PostNewPage() {
     else if (trimmedTitle.length > 255) next.title = 'Tiêu đề bài đăng không được vượt quá 255 ký tự';
 
     if (!categoryId) next.categoryId = 'Danh mục đồ vật không được để trống';
-    if (!locationId) next.locationId = 'Địa điểm xảy ra sự việc không được để trống';
+    if (!locationSelection.locationId) {
+      if (!locationSelection.buildingName) {
+        next.locationId = 'Vui lòng chọn Tòa nhà / Khu vực xảy ra sự việc';
+      } else if (!locationSelection.floor) {
+        next.locationId = 'Vui lòng chọn tiếp Tầng và Phòng / Vị trí cụ thể';
+      } else {
+        next.locationId = 'Vui lòng chọn Phòng / Vị trí cụ thể (hoặc chọn Sảnh & Hành lang nếu không nhớ số phòng)';
+      }
+    }
 
     if (!incidentDate) {
       next.incidentDate = 'Thời điểm mất/nhặt đồ không được để trống';
@@ -152,19 +165,16 @@ export default function PostNewPage() {
 
     setSubmitting(true);
     try {
-      const created = await postService.createPost(
-        {
-          title: title.trim(),
-          itemType,
-          categoryId: Number(categoryId),
-          locationId: Number(locationId),
-          incidentDate: incidentDate.length === 16 ? `${incidentDate}:00` : incidentDate,
-          description: description.trim(),
-          imageUrls: uploadedImages.map((i) => i.imageUrl),
-          handoverBy: isStaffAdmin && itemType === 'FOUND' ? handoverBy.trim() : undefined,
-        },
-        user,
-      );
+      const created = await postService.createPost({
+        title: title.trim(),
+        itemType,
+        categoryId: Number(categoryId),
+        locationId: Number(locationSelection.locationId),
+        incidentDate: incidentDate.length === 16 ? `${incidentDate}:00` : incidentDate,
+        description: description.trim(),
+        imageUrls: uploadedImages.map((i) => i.imageUrl),
+        handoverBy: isStaffAdmin && itemType === 'FOUND' ? handoverBy.trim() : undefined,
+      });
 
       const statusMsg =
         created.status === 'APPROVED'
@@ -183,7 +193,7 @@ export default function PostNewPage() {
   const fieldIdMap: Record<keyof FormErrors, string> = {
     title: 'post-title',
     categoryId: 'post-category',
-    locationId: 'post-location',
+    locationId: 'post-location-building',
     incidentDate: 'post-incident-date',
     description: 'post-description',
     images: 'post-images',
@@ -336,7 +346,7 @@ export default function PostNewPage() {
                 clearFieldError('categoryId');
               }}
             >
-              <option value="">-- Chọn danh mục (6 nhóm chuẩn) --</option>
+              <option value="">-- Chọn danh mục ({categories.length} nhóm chuẩn) --</option>
               {categories.map((cat) => (
                 <option key={cat.categoryId} value={cat.categoryId}>
                   {cat.categoryName}
@@ -368,44 +378,25 @@ export default function PostNewPage() {
           </div>
         </div>
 
-        {/* Searchable 61 UTH Campus Locations */}
-        <div className="form-field">
-          <label htmlFor="post-location" className="form-label">
-            Địa điểm trong trường UTH (61 vị trí chuẩn) <span className="form-required">*</span>
-          </label>
-          <input
-            type="search"
-            className="form-input"
-            placeholder="Gõ nhanh để lọc danh sách vị trí (vd: A201, Thư viện, Bãi xe, CS2)..."
-            value={locSearch}
-            onChange={(e) => setLocSearch(e.target.value)}
-            aria-label="Lọc nhanh danh sách 61 địa điểm UTH"
-          />
-          <select
-            id="post-location"
-            name="locationId"
+        {/* 3-level Cascading UTH Campus Locations */}
+        <fieldset className="form-field" style={{ border: 'none', padding: 0 }}>
+          <legend className="form-label" style={{ marginBottom: '0.45rem' }}>
+            Địa điểm trong trường UTH ({locations.length} vị trí chuẩn) <span className="form-required">*</span>
+          </legend>
+          <CascadingLocationPicker
+            locations={locations}
+            mode="select"
+            idPrefix="post-location"
             required
-            className="form-select"
-            aria-invalid={Boolean(errors.locationId)}
-            value={locationId}
-            onChange={(e) => {
-              setLocationId(e.target.value);
-              clearFieldError('locationId');
+            invalid={Boolean(errors.locationId)}
+            value={locationSelection}
+            onChange={(next) => {
+              setLocationSelection(next);
+              if (next.locationId) clearFieldError('locationId');
             }}
-          >
-            <option value="">-- Chọn Tòa nhà / Tầng / Phòng học --</option>
-            {groupedLocations.map(([building, items]) => (
-              <optgroup key={building} label={building}>
-                {items.map((loc) => (
-                  <option key={loc.locationId} value={loc.locationId}>
-                    {loc.floor ? `${loc.floor} — ${loc.roomZone}` : loc.roomZone}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
+          />
           {errors.locationId && <span className="form-error">{errors.locationId}</span>}
-        </div>
+        </fieldset>
 
         {isStaffAdmin && itemType === 'FOUND' && (
           <div className="form-field">

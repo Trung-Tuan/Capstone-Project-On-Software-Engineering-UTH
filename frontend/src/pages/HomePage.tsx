@@ -13,37 +13,15 @@ import {
   SearchIcon,
   ShieldCheckIcon,
 } from '@components/ui/Icons/Icons';
-import type { Post } from '@/types';
+import type { CategoryInfo, LocationInfo, Post } from '@/types';
 import styles from './HomePage.module.css';
-
-const PROCESS_STEPS = [
-  {
-    step: '01',
-    title: 'Khai báo nhanh (< 2 phút)',
-    desc: 'Đăng nhập @ut.edu.vn, chọn sẵn 6 danh mục & 61 vị trí UTH, tải tối đa 3 ảnh tự động nén.',
-  },
-  {
-    step: '02',
-    title: 'Kiểm duyệt & Tra cứu',
-    desc: 'Tìm kiếm toàn văn tiếng Việt kết hợp 4 bộ lọc và sắp xếp với thời gian phản hồi dưới 1.5 giây.',
-  },
-  {
-    step: '03',
-    title: 'Xác minh quyền sở hữu',
-    desc: 'Số điện thoại luôn được ẩn công khai. Người mất gửi bằng chứng sở hữu (Claim) để đối chiếu.',
-  },
-  {
-    step: '04',
-    title: 'Mở khóa liên lạc & Bàn giao',
-    desc: 'Khi Claim được chấp nhận (ACCEPTED), SĐT hai bên mở khóa để hẹn trao trả an toàn tại trường.',
-  },
-];
 
 export default function HomePage() {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
-  const categories = catalogService.getCategories();
 
+  const [categories, setCategories] = useState<CategoryInfo[]>([]);
+  const [locations, setLocations] = useState<LocationInfo[]>([]);
   const [keyword, setKeyword] = useState('');
   const [recentPosts, setRecentPosts] = useState<Post[]>([]);
   const [counts, setCounts] = useState({ lost: 0, found: 0, returned: 0 });
@@ -54,19 +32,25 @@ export default function HomePage() {
     async function load() {
       setLoading(true);
       try {
-        const [latest, lostRes, foundRes, retRes] = await Promise.all([
+        const [cats, locs, latest, lostRes, foundRes, retRes] = await Promise.all([
+          catalogService.getCategories(),
+          catalogService.getLocations(),
           postService.searchPosts({ page: 0, size: 6, sortBy: 'NEWEST' }),
           postService.searchPosts({ status: 'LOST', page: 0, size: 1 }),
           postService.searchPosts({ status: 'FOUND', page: 0, size: 1 }),
           postService.searchPosts({ status: 'RETURNED', page: 0, size: 1 }),
         ]);
         if (!active) return;
+        setCategories(cats);
+        setLocations(locs);
         setRecentPosts(latest.items);
         setCounts({
           lost: lostRes.totalElements,
           found: foundRes.totalElements,
           returned: retRes.totalElements,
         });
+      } catch {
+        // Keep clean empty state if backend is unreachable
       } finally {
         if (active) setLoading(false);
       }
@@ -76,6 +60,29 @@ export default function HomePage() {
       active = false;
     };
   }, []);
+
+  const processSteps = [
+    {
+      step: '01',
+      title: 'Khai báo nhanh (< 2 phút)',
+      desc: `Đăng nhập @ut.edu.vn, chọn sẵn ${categories.length} danh mục & ${locations.length} vị trí UTH, tải tối đa 3 ảnh tự động nén.`,
+    },
+    {
+      step: '02',
+      title: 'Kiểm duyệt & Tra cứu',
+      desc: 'Tìm kiếm toàn văn tiếng Việt kết hợp 4 bộ lọc và sắp xếp với thời gian phản hồi dưới 1.5 giây.',
+    },
+    {
+      step: '03',
+      title: 'Xác minh quyền sở hữu',
+      desc: 'Số điện thoại luôn được ẩn công khai. Người mất gửi bằng chứng sở hữu (Claim) để đối chiếu.',
+    },
+    {
+      step: '04',
+      title: 'Mở khóa liên lạc & Bàn giao',
+      desc: 'Khi Claim được chấp nhận (ACCEPTED), SĐT hai bên mở khóa để hẹn trao trả an toàn tại trường.',
+    },
+  ];
 
   const handleQuickSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -169,19 +176,19 @@ export default function HomePage() {
             </div>
             <div className={styles.statCard}>
               <span className="badge badge-teal">Khuôn viên UTH</span>
-              <strong className={`${styles.statNumber} tabular-nums`}>61</strong>
+              <strong className={`${styles.statNumber} tabular-nums`}>{locations.length}</strong>
               <span className={styles.statHint}>Vị trí Tòa nhà &amp; Phòng học</span>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ── 6 Categories Quick Filter ── */}
+      {/* ── Categories Quick Filter ── */}
       <section className={`container ${styles.section}`} aria-labelledby="categories-heading">
         <div className={styles.sectionHeader}>
           <div>
             <h2 id="categories-heading" className={styles.sectionTitle}>Tra cứu nhanh theo Danh mục</h2>
-            <p className={styles.sectionSub}>6 nhóm đồ vật chuẩn theo hệ thống UTH</p>
+            <p className={styles.sectionSub}>{categories.length} nhóm đồ vật chuẩn theo hệ thống UTH</p>
           </div>
           <Link to={ROUTES.POSTS} className={styles.sectionLink}>
             Mở bộ lọc đầy đủ <ArrowRightIcon size={16} />
@@ -246,7 +253,7 @@ export default function HomePage() {
           </div>
 
           <div className={styles.stepsGrid}>
-            {PROCESS_STEPS.map((item) => (
+            {processSteps.map((item) => (
               <div key={item.step} className={styles.stepCard}>
                 <span className={`${styles.stepNumber} mono`}>{item.step}</span>
                 <h3 className={styles.stepTitle}>{item.title}</h3>
